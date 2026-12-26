@@ -1,8 +1,8 @@
 'use client';
-import { PencilSquareIcon, XMarkIcon } from '@heroicons/react/24/outline';
+import { PencilSquareIcon } from '@heroicons/react/24/outline';
 import { ActionButton } from './ui';
 import { useQueryState } from '../lib/navigation';
-import { Fragment, useId, type ReactNode } from 'react';
+import { type ReactNode } from 'react';
 export interface ProvisioningStep {
   id: string;
   title: string;
@@ -19,7 +19,6 @@ export function ProvisioningChecklist({
   checked,
   disabled,
   onChange,
-  renderEditor,
   renderCheck,
   extraRows,
 }: {
@@ -28,11 +27,9 @@ export function ProvisioningChecklist({
   checked: string[];
   disabled: boolean;
   onChange: (checked: string[]) => void;
-  renderEditor?: (step: ProvisioningStep) => ReactNode;
   renderCheck?: (step: ProvisioningStep) => ReactNode;
 }) {
-  const id = useId();
-  const [editing, setEditing] = useQueryState<string>('setup', '');
+  const [, setEditing] = useQueryState<string>('setup', '');
   return (
     <div className="setup-table-wrap">
       <table className="setup-table" aria-label="Vorbereitungs-Checkliste">
@@ -41,10 +38,8 @@ export function ProvisioningChecklist({
           {steps.map((step) => {
             const automatic = step.completion;
             const complete = Boolean(automatic) || checked.includes(step.id);
-            const expanded = editing === step.id;
             return (
-              <Fragment key={step.id}>
-                <tr>
+                <tr key={step.id}>
                   <th scope="row">{step.title}</th>
                   <td>
                     <div className="setup-status">
@@ -57,18 +52,10 @@ export function ProvisioningChecklist({
                       {renderCheck?.(step)}
                     </div>
                   </td>
-                  <td><ActionButton compact icon={expanded ? XMarkIcon : PencilSquareIcon}
-                    label={`${step.title}: ${expanded ? 'Schliessen' : 'Bearbeiten'}`} disabled={disabled}
-                    aria-expanded={expanded} aria-controls={`${id}-${step.id}`}
-                    onClick={() => setEditing(expanded ? '' : step.id)} /></td>
+                  <td><ActionButton compact icon={PencilSquareIcon}
+                    label={`${step.title}: Bearbeiten`} disabled={disabled}
+                    onClick={() => setEditing(step.id)} /></td>
                 </tr>
-                {expanded && <tr id={`${id}-${step.id}`}><td colSpan={3} className="setup-editor">
-                  <p>{step.description ?? step.instructions}</p>
-                  {Boolean(step.actions?.length) && <ul>{step.actions!.map((action, index) => <li key={index}>{action}</li>)}</ul>}
-                  {automatic && <p className="muted">{automatic.detail}</p>}
-                  {renderEditor?.(step)}
-                </td></tr>}
-              </Fragment>
             );
           })}
           {extraRows}

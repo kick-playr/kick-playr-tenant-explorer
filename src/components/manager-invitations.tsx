@@ -1,9 +1,9 @@
 'use client';
-import { useEffect, useId, useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { type Transport, tenantPath } from '../lib/api';
 import { useQueryState } from '../lib/navigation';
 import { ErrorText, ActionButton } from './ui';
-import { ArrowPathIcon, PencilSquareIcon, XMarkIcon, PaperAirplaneIcon } from '@heroicons/react/24/outline';
+import { ArrowPathIcon, PencilSquareIcon, PaperAirplaneIcon } from '@heroicons/react/24/outline';
 interface Invitation {
   id: string;
   recipient: { kind: string; email?: string; subject?: string };
@@ -20,6 +20,9 @@ export function ManagerInvitations({
   checklistRow = false,
   disabled = false,
   available = true,
+  showHeading = true,
+  onSaved,
+  onBusyChange,
 }: {
   environment: string;
   tenantId: string;
@@ -27,10 +30,11 @@ export function ManagerInvitations({
   checklistRow?: boolean;
   disabled?: boolean;
   available?: boolean;
+  showHeading?: boolean;
+  onSaved?: () => void;
+  onBusyChange?: (busy: boolean) => void;
 }) {
-  const editorId = useId();
-  const [setup, setSetup] = useQueryState<string>('setup', '');
-  const expanded = checklistRow && setup === 'invitation';
+  const [, setSetup] = useQueryState<string>('setup', '');
   const [loaded, setLoaded] = useState(false);
   const [items, setItems] = useState<Invitation[]>([]),
     [mode, setMode] = useState('email'),
@@ -38,6 +42,7 @@ export function ManagerInvitations({
     [busy, setBusy] = useState(false),
     [error, setError] = useState<unknown>(),
     [message, setMessage] = useState('');
+  useEffect(() => { onBusyChange?.(busy); }, [busy, onBusyChange]);
   const path = `${tenantPath(environment, tenantId)}/invitations`;
   useEffect(() => {
     if (!available) return;
@@ -112,6 +117,7 @@ export function ManagerInvitations({
       await request(`${path}/${i.id}/deliver`, { method: 'POST', body: '{}' });
       setItems((await request(path)) as Invitation[]);
       setRecipient('');
+      onSaved?.();
       setMessage('Einladung gespeichert. Bitte Versandstatus prüfen.');
     } catch (e) {
       setError(e);
@@ -121,7 +127,7 @@ export function ManagerInvitations({
   }
   const editor = (
     <section aria-label="Manager-Einladungen">
-      {!checklistRow && <h2>Manager einladen</h2>}
+      {showHeading && <h2>Manager einladen</h2>}
       <p>Vereinsmanager per E-Mail einladen. Link gültig für sieben Tage.</p>
       {!available && <p role="status">Zuerst die Clerk-Einladungsbindung konfigurieren.</p>}
       <form className="invitation-form" onSubmit={submit}>
@@ -177,7 +183,7 @@ export function ManagerInvitations({
                       disabled={busy || disabled || !available}
                       onClick={() => void action(i.id, 'resend')}
                     >
-                      Neu senden (alter Link wird ungültig)
+                      Neu senden
                     </button>
                     <button
                       disabled={busy || disabled || !available}
@@ -203,8 +209,7 @@ export function ManagerInvitations({
         </ul>
       )}
       <p>
-        „accepted“ beim Versand bedeutet Annahme durch den Mailserver, keine
-        bestätigte Zustellung.
+        Mailserver-Annahme bestätigt keine Zustellung.
       </p>
     </section>
   );
@@ -229,12 +234,9 @@ export function ManagerInvitations({
         <ActionButton compact icon={ArrowPathIcon} disabled={busy || disabled || !available}
           label="Einladungsstatus prüfen" onClick={() => void checkStatus()} />
       </div></td>
-      <td><ActionButton compact icon={expanded ? XMarkIcon : PencilSquareIcon} disabled={busy || disabled}
-        label={`E-Mail-Einladung: ${expanded ? 'Schliessen' : 'Bearbeiten'}`}
-        aria-expanded={expanded} aria-controls={editorId}
-        onClick={() => setSetup(expanded ? '' : 'invitation')} /></td>
+      <td><ActionButton compact icon={PencilSquareIcon} disabled={busy || disabled}
+        label="E-Mail-Einladung: Bearbeiten" onClick={() => setSetup('invitation')} /></td>
     </tr>
-    {error && !expanded && <tr><td colSpan={3}><p role="alert" className="setup-inline-error">Einladungsstatus nicht verfügbar. Clerk-Konfiguration und API-Verbindung prüfen, dann erneut versuchen.</p></td></tr>}
-    {expanded && <tr id={editorId}><td colSpan={3} className="setup-editor">{editor}</td></tr>}
+    {error && <tr><td colSpan={3}><p role="alert" className="setup-inline-error">Status nicht verfügbar. Erneut prüfen.</p></td></tr>}
   </>;
 }

@@ -189,6 +189,7 @@ test('saving the MongoDB URL updates the setup revision and clears old readiness
       }),
     );
     await screen.findByText(/Verschlüsselt gespeichert/);
+    fireEvent.click(screen.getByRole('link', { name: 'Setup' }));
     assert.ok(screen.getByText('Noch nicht serverseitig bestätigt.'));
     fireEvent.click(
       screen.getByRole('button', { name: 'Fortschritt speichern' }),
@@ -285,6 +286,7 @@ test('configures tenant keys without a runtime row and shares the new revision w
       ).disabled,
       true,
     );
+    fireEvent.click(screen.getByRole('link', { name: 'Setup' }));
     fireEvent.click(screen.getByRole('button', { name: 'MongoDB: Bearbeiten' }));
     fireEvent.change(screen.getByLabelText('MongoDB-URL'), {
       target: { value: 'mongodb://PRIVATE_URI' },

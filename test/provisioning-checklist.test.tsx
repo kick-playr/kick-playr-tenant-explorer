@@ -7,10 +7,9 @@ import {
   screen,
   fireEvent,
   cleanup,
-  within,
 } from '@testing-library/react';
 import { ProvisioningChecklist } from '../src/components/provisioning-checklist.tsx';
-test('checklist separates topic, description and concrete actions and keeps completion controls accessible', () => {
+test('checklist keeps status controls accessible and navigates to an edit page without inline content', () => {
   const changes: string[][] = [];
   try {
     const view = render(
@@ -35,9 +34,8 @@ test('checklist separates topic, description and concrete actions and keeps comp
     assert.ok(screen.getByRole('table', { name: 'Vorbereitungs-Checkliste' }));
     assert.equal(screen.queryByText('Anmeldung für diesen Verein vorbereiten.'), null);
     fireEvent.click(screen.getByRole('button', { name: 'Clerk-Anwendung erstellen: Bearbeiten' }));
-    const row = screen.getByText('Anmeldung für diesen Verein vorbereiten.').closest('tr')!;
-    assert.ok(within(row).getByText('Anwendung im Clerk-Dashboard erstellen.'));
-    assert.equal(within(row).queryByText('Legacy text'), null);
+    assert.equal(new URLSearchParams(window.location.search).get('setup'), 'clerk');
+    assert.equal(screen.queryByText('Anmeldung für diesen Verein vorbereiten.'), null);
     const checkbox = screen.getByRole('checkbox', {
       name: 'Clerk-Anwendung erstellen: manuell erledigt',
     });
@@ -59,7 +57,7 @@ test('checklist separates topic, description and concrete actions and keeps comp
     );
     assert.ok((screen.getByRole('checkbox') as HTMLInputElement).checked);
     assert.ok((screen.getByRole('checkbox') as HTMLInputElement).disabled);
-    assert.ok(screen.getByText('Legacy text'));
+    assert.equal(screen.queryByText('Legacy text'), null);
   } finally {
     cleanup();
   }
@@ -81,7 +79,8 @@ test('existing server-confirmed settings are checked and distinguished from oper
     assert.ok(screen.getByText('Vorhanden'));
     assert.ok(screen.getByText('Geprüft'));
     fireEvent.click(screen.getByRole('button', { name: 'Schlüssel installieren: Bearbeiten' }));
-    assert.ok(screen.getByText('Beide APIs geprüft.'));
+    assert.equal(new URLSearchParams(window.location.search).get('setup'), 'keys');
+    assert.equal(screen.queryByText('Beide APIs geprüft.'), null);
     fireEvent.click(screen.getByRole('checkbox', {name: 'Claims konfigurieren: manuell erledigt'}));
     assert.deepEqual(changes, [['claims']]);
   } finally { cleanup(); }

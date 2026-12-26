@@ -19,12 +19,13 @@ The current interface uses compact lists, a tenant setup checklist, and focused 
 | My club | Teams | Inventory, season assignments, room setup |
 | My club | Static secrets | Available only with a configured Vault |
 
-The email invitation belongs in the Setup table. It has its own live status, Check action, and expandable editor. Do not add a separate invitation page or a permanently expanded form below the checklist.
+The email invitation belongs in the Setup table. It has its own live status, Check action, and dedicated edit page. Do not add a separate top-level Invitations tab or a permanently expanded form below the checklist.
 
 ## Implementation
 
 - `src/components/ui.tsx`: `ActionButton`, fields, notices, dialogs.
-- `src/components/provisioning-checklist.tsx`: setup table and expandable rows.
+- `src/components/provisioning-checklist.tsx`: setup overview table and edit navigation.
+- `src/components/setup-edit-page.tsx`: focused edit pages and tenant/Setup breadcrumbs.
 - `src/components/manager-invitations.tsx`: invitation status, check, editor, delivery actions.
 - `src/lib/navigation.ts`: URL state and Back/Forward protection.
 - `src/app/globals.css`: theme-aware compact layouts.

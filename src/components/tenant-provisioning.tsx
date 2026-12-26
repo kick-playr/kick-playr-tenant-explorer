@@ -1,5 +1,7 @@
 'use client';
 import { useEffect, useState } from 'react';
+import { useQueryState } from '../lib/navigation';
+import { SetupEditPage } from './setup-edit-page';
 import { ActionButton } from './ui';
 import { ArrowPathIcon, CheckBadgeIcon, CheckIcon } from '@heroicons/react/24/outline';
 import { ManagerInvitations } from './manager-invitations';
@@ -47,16 +49,24 @@ export function TenantProvisioning({
   environment,
   tenantId,
   request,
+  dirty = false,
+  onDirtyChange,
+  onBusyChange,
 }: {
   environment: string;
   tenantId: string;
   request: Transport;
+  dirty?: boolean;
+  onDirtyChange?: (dirty: boolean) => void;
+  onBusyChange?: (busy: boolean) => void;
 }) {
   const [guide, setGuide] = useState<Guide | null>(null),
     [steps, setSteps] = useState<string[]>([]),
     [busy, setBusy] = useState(false),
     [error, setError] = useState(''),
     [message, setMessage] = useState('');
+  useEffect(() => { onBusyChange?.(busy); }, [busy, onBusyChange]);
+  const [editing] = useQueryState<string>('setup', '');
   const path = tenantPath(environment, tenantId) + '/onboarding';
   function invalidateEvidence(steps: ProvisioningStep[], changed: string[]) {
     return steps.map((step) => changed.includes(step.id)
@@ -115,12 +125,12 @@ export function TenantProvisioning({
       setMessage(
         name === 'save'
           ? 'Manueller Fortschritt gespeichert.'
-          : 'Technische Verbindungen geprüft. Die Claims werden zusätzlich bei der Manager-Anmeldung geprüft.',
+          : 'Verbindungen geprüft.',
       );
     } catch {
       setError(
         name === 'verify'
-          ? 'Prüfung fehlgeschlagen. Datenbank, zugeordnete Vereinsschlüssel, Runtime-Verbindung und Plattform-Konfiguration prüfen. Es wurde keine Einladung gesendet.'
+          ? 'Prüfung fehlgeschlagen. Infrastruktur-Konfiguration prüfen.'
           : 'Speichern fehlgeschlagen. Fortschritt neu laden und erneut versuchen.',
       );
     } finally {
@@ -154,45 +164,47 @@ export function TenantProvisioning({
           : current,
       );
       setMessage(
-        'Schlüssel stimmen in beiden APIs überein; Zuordnung verschlüsselt gespeichert. Die restliche Runtime-Einrichtung bleibt erforderlich.',
+        'Schlüssel stimmen in beiden APIs überein. Zuordnung gespeichert.',
       );
       await refreshEvidence(result.onboardingRevision ?? guide.onboardingRevision);
     } catch {
       setError(
-        'Schlüssel konnten nicht zugeordnet werden. Drei gültige, unterschiedliche Schlüssel müssen in beiden APIs übereinstimmen. Berechtigungen und aktuellen Konfigurationsstand prüfen; bei Änderungen neu laden.',
+        'Schlüsselzuordnung fehlgeschlagen. Konfiguration prüfen und neu laden.',
       );
     } finally {
       setBusy(false);
     }
   }
-  return (
-    <section className="settings-group" aria-labelledby="provisioning-title">
-      <h2 id="provisioning-title">Tenant-Setup</h2>
-      <p>Einstellungen prüfen oder bearbeiten. Danach den ersten Vereinsadmin einladen.</p>
-      <p className="field-hint">Vorhanden = konfiguriert · Geprüft = serverseitig bestätigt · Manuelle Häkchen = Arbeitsstand</p>
+  const selected = guide?.steps.find((step) => step.id === editing);
+  const invitation = editing === 'invitation';
+  const titles: Record<string, string> = { clerk: 'Clerk', claims: 'Session-Claims', mongodb: 'MongoDB', keys: 'Vereinsschlüssel', custody: 'Schlüsselzuordnung', email: 'Plattform-E-Mail' };
+  const check = <ActionButton icon={ArrowPathIcon} label="Verbindungen prüfen" disabled={busy}
+    title="Alle technischen Verbindungen prüfen" onClick={() => void action('verify')} />;
+  if (guide && (selected || invitation)) {
+    return <SetupEditPage environment={environment} tenantId={tenantId}
+      title={invitation ? 'E-Mail-Einladung' : titles[editing] ?? selected!.title} busy={busy}
+      actions={!invitation && check}
+      onInput={() => onDirtyChange?.(true)}
+      canLeave={() => {
+        if (dirty && !window.confirm('Discard unsaved changes?')) return false;
+        onDirtyChange?.(false);
+        return true;
+      }}>
       {error && <p role="alert">{error}</p>}
-      {!guide ? (
-        <p role="status">Wird geladen…</p>
-      ) : (
-        <>
-          <ProvisioningChecklist
-            extraRows={<ManagerInvitations environment={environment} tenantId={tenantId} request={request} checklistRow disabled={busy} available={Boolean(guide.clerk)} />}
-            steps={guide.steps}
-            checked={steps}
-            disabled={busy}
-            onChange={setSteps}
-            renderCheck={(step) => ['clerk', 'mongodb', 'keys', 'custody', 'email'].includes(step.id) ? (
-              <ActionButton compact icon={ArrowPathIcon} label={`${step.title}: Prüfen`} disabled={busy}
-                title="Alle technischen Verbindungen prüfen" onClick={() => void action('verify')} />
-            ) : null}
-            renderEditor={(step) => <>
-              {step.id === 'mongodb' && <>          <TenantMongoUrl
+      {invitation && <ManagerInvitations environment={environment} tenantId={tenantId} request={request}
+        available={Boolean(guide.clerk)} showHeading={false} onSaved={() => onDirtyChange?.(false)} onBusyChange={setBusy} />}
+      {editing === 'mongodb' && <>
+          <TenantMongoUrl
             key={environment + '/' + tenantId}
             status={
               guide.mongo
                 ? { ...guide.mongo, editable: guide.mongo.editable && !busy }
                 : undefined
             }
+            reveal={(signal) => request(path + '/mongo-url/reveal', {
+              method: 'POST', signal,
+              body: JSON.stringify({ expectedRevision: guide.mongo?.revision }),
+            }) as Promise<{ value: string }>}
             save={async (uri, expectedRevision) => {
               setBusy(true);
               try {
@@ -217,164 +229,70 @@ export function TenantProvisioning({
                     : current,
                 );
                 await refreshEvidence(result.onboardingRevision ?? guide.onboardingRevision);
+                onDirtyChange?.(false);
                 return result;
               } finally {
                 setBusy(false);
               }
             }}
           />
-</>}
-              {['clerk', 'claims'].includes(step.id) && <>          {guide.clerk ? (
-          <section>
-              <h3>Clerk-Konfiguration</h3>
-              <p>
-                Issuer: <code>{guide.clerk.issuer}</code>
-              </p>
-              <p>
-                Backend-Secret-Variable:{' '}
-                <code>
-                  {guide.clerk.secretVariable ??
-                    'Einladungsbindung konfigurieren'}
-                </code>
-              </p>
-              <p>
-                APP-Origin: <code>{guide.clerk.origin}</code>
-              </p>
-              {guide.clerk.claims ? (
-                <>
-                  <p>
-                    In Clerk als Session-Claims eintragen und danach neu
-                    anmelden:
-                  </p>
-                  <pre tabIndex={0} aria-label="Clerk Session-Claims">
-                    {JSON.stringify(guide.clerk.claims, null, 2)}
-                  </pre>
-                </>
-              ) : (
-                <p>
-                  Die Betriebs-Audience muss vom eingerichteten Runtime-Adapter
-                  bestätigt werden.
-                </p>
-              )}
-            </section>
-          ) : (
-            <p>
-              Die Clerk-Einladungsbindung fehlt. Issuer, APP-Origin, Audience
-              und Backend-Schlüssel zuerst konfigurieren.
-            </p>
-          )}
-</>}
-              {['keys', 'custody'].includes(step.id) && <>
-          <section>
-            <h3>Schlüsselzuordnung</h3>
-            {(guide.keySetup?.local?.files ?? guide.keys.files).length ? (
-              <ul>
-                {(guide.keySetup?.local?.files ?? guide.keys.files).map(
-                  (file) => (
-                    <li key={file.kind}>
-                      {file.kind}:{' '}
-                      <code>
-                        {file.variable ?? 'Keine Umgebungsvariable zugeordnet'}
-                      </code>{' '}
-                      — {file.status}
-                    </li>
-                  ),
-                )}
-              </ul>
-            ) : (
-              <p>
-                Schlüsselreferenz zuerst mit den serverseitigen Variablen
-                verbinden.
-              </p>
-            )}
-            <p>
-              {guide.keySetup?.registered
-                ? 'Schlüsselzuordnung registriert.'
-                : 'Schlüsselzuordnung noch nicht registriert.'}
-            </p>
-            <p>
-              {guide.keySetup?.local?.strategy === 'LOCAL_KEYVAULT'
-                ? 'Die Prüfung vergleicht die geladenen, versionierten Vault-Zuordnungen beider APIs. Änderungen oder neue Tenants benötigen einen Neustart; die Prüfung lädt keine neuen Schlüssel.'
-                : 'Die Prüfung vergleicht die drei Schlüssel in Tenant-API und Runtime-API und speichert nur ihre Variablennamen. Eine vollständige Runtime-Registrierung ist dafür noch nicht erforderlich.'}
-            </p>
-            {guide.keySetup?.available && !guide.keySetup.editable ? (
-              <p>Zuordnung nur vor der ersten Manager-Einladung möglich.</p>
-            ) : !guide.keySetup?.available ? (
-              <p>Schlüsseladapter für diese Umgebung nicht verfügbar.</p>
-            ) : null}
-            <button
-              className="button primary"
-              disabled={
-                busy ||
-                !guide.keySetup?.available ||
-                !guide.keySetup.editable ||
-                !guide.keySetup.revision ||
-                guide.keySetup.registered ||
-                guide.keySetup.local?.status !== 'connected'
-              }
-              onClick={() => void configureKeys()}
-            >
-              Schlüssel konfigurieren
-            </button>
-            {guide.keySetup?.local?.strategy !== 'LOCAL_KEYVAULT' && (
-              <p>
-                Vorlage für serverseitige Secret-Variablen (Platzhalter
-                ersetzen; vorhandene Werte behalten):
-              </p>
-            )}
-            {guide.keySetup?.local?.strategy !== 'LOCAL_KEYVAULT' && (
-              <pre tabIndex={0} aria-label="Serverseitige Secret-Variablen">
-                {guide.environmentSnippet}
-              </pre>
-            )}
-            <p>
-              HSM/KMS ist mit dem aktuellen Adapter nicht verfügbar. Nicht
-              exportierbare Schlüssel bleiben im Provider.
-            </p>
-          </section>
-</>}
-              {['mongodb', 'keys', 'custody'].includes(step.id) && <details><summary>Technische Referenzen</summary>          <dl>
-            <dt>MongoDB-Referenz</dt>
-            <dd>
-              <code>
-                {guide.configuredReferences?.mongoUri ??
-                  guide.references.mongoUri}
-              </code>
-            </dd>
-            <dt>Schlüsselreferenz</dt>
-            <dd>
-              <code>
-                {guide.configuredReferences?.key ?? guide.references.key}
-              </code>
-            </dd>
-          </dl>
-          <p>
-            {guide.keySetup?.local?.strategy === 'LOCAL_KEYVAULT'
-              ? 'Alle Schlüssel und Zugangsdaten im lokalen Key Vault bereitstellen. Exakte Versionen zuordnen und beide APIs nach Änderungen neu starten. Diese Ansicht erzeugt oder importiert keine Schlüssel.'
-              : 'Schlüssel und andere Umgebungswerte direkt in serverseitige .env-/Deployment-Secrets installieren. Die MongoDB-URL kann hier verschlüsselt gespeichert werden.'}
-          </p>
-</details>}
-            </>}
-          />
-          <p>
-            Plattform-E-Mail:{' '}
-            {guide.emailConfigured
-              ? 'konfiguriert; Verbindung bei Prüfung bestätigen'
-              : 'noch nicht konfiguriert'}
-          </p>
-          <p role="status">
-            {guide.verification
-              ? (guide.verificationFresh ? 'Serverseitig bestätigt: ' : 'Frühere Prüfung; vor der ersten Einladung erneut prüfen: ') +
-                Object.keys(guide.verification.checks).join(', ')
-              : 'Noch nicht serverseitig bestätigt.'}
-          </p>
-          <div className="form-actions">
-            <ActionButton icon={CheckIcon} label="Fortschritt speichern" disabled={busy} onClick={() => void action('save')} />
-            <ActionButton icon={CheckBadgeIcon} variant="primary" label="Verbindungen prüfen" disabled={busy} onClick={() => void action('verify')} />
-          </div>
-          <p role="status">{busy ? 'Wird verarbeitet…' : message}</p>
-        </>
-      )}
-    </section>
-  );
+      </>}
+      {['clerk', 'claims'].includes(editing) && (guide.clerk ? <>
+        <dl className="setup-values">
+          <dt>Issuer</dt><dd><code>{guide.clerk.issuer}</code></dd>
+          <dt>APP-Origin</dt><dd><code>{guide.clerk.origin}</code></dd>
+          <dt>Secret-Variable</dt><dd><code>{guide.clerk.secretVariable ?? 'Nicht eingerichtet'}</code></dd>
+        </dl>
+        {editing === 'claims' && guide.clerk.claims != null && <>
+          <p>In Clerk eintragen, danach neu anmelden.</p>
+          <pre tabIndex={0} aria-label="Clerk Session-Claims">{JSON.stringify(guide.clerk.claims, null, 2)}</pre>
+        </>}
+      </> : <p>Clerk-Einladungsbindung fehlt.</p>)}
+      {['keys', 'custody'].includes(editing) && <>
+        <p>{guide.keySetup?.registered ? 'Schlüsselzuordnung registriert.' : 'Noch nicht zugeordnet.'}</p>
+        <table className="setup-table"><thead><tr><th>Schlüssel</th><th>Variable</th><th>Status</th></tr></thead>
+          <tbody>{(guide.keySetup?.local?.files ?? guide.keys.files).map((file) => <tr key={file.kind}>
+            <th scope="row">{file.kind}</th><td><code>{file.variable ?? 'Nicht zugeordnet'}</code></td><td>{file.status}</td>
+          </tr>)}</tbody>
+        </table>
+        {guide.keySetup?.available && !guide.keySetup.editable ? <p>Zuordnung nach der ersten Einladung gesperrt.</p>
+          : !guide.keySetup?.available ? <p>Schlüsseladapter nicht verfügbar.</p> : null}
+        <div className="form-actions"><ActionButton icon={CheckIcon} variant="primary" label="Schlüssel konfigurieren"
+          disabled={busy || !guide.keySetup?.available || !guide.keySetup.editable || !guide.keySetup.revision || guide.keySetup.registered || guide.keySetup.local?.status !== 'connected'}
+          onClick={() => void configureKeys()} /></div>
+      </>}
+      {editing === 'email' && <p>{guide.emailConfigured ? 'Plattform-E-Mail konfiguriert.' : 'Plattform-E-Mail noch nicht konfiguriert.'}</p>}
+      {selected && <details className="setup-technical"><summary>Anleitung & technische Details</summary>
+        <p>{selected.description ?? selected.instructions}</p>
+        {Boolean(selected.actions?.length) && <ul>{selected.actions!.map((item, index) => <li key={index}>{item}</li>)}</ul>}
+        {selected.completion && <p>{selected.completion.detail}</p>}
+        {['mongodb', 'keys', 'custody'].includes(editing) && <dl className="setup-values">
+          <dt>MongoDB-Referenz</dt><dd><code>{guide.configuredReferences?.mongoUri ?? guide.references.mongoUri}</code></dd>
+          <dt>Schlüsselreferenz</dt><dd><code>{guide.configuredReferences?.key ?? guide.references.key}</code></dd>
+        </dl>}
+        {['keys', 'custody'].includes(editing) && (guide.keySetup?.local?.strategy === 'LOCAL_KEYVAULT'
+          ? <p>Schlüssel im lokalen Key Vault verwalten. Änderungen benötigen einen API-Neustart.</p>
+          : <pre tabIndex={0} aria-label="Serverseitige Secret-Variablen">{guide.environmentSnippet}</pre>)}
+      </details>}
+      {message && <p role="status">{message}</p>}
+    </SetupEditPage>;
+  }
+  return <section className="settings-group" aria-labelledby="provisioning-title">
+    <h2 id="provisioning-title">Tenant-Setup</h2>
+    {error && <p role="alert">{error}</p>}
+    {!guide ? <p role="status">Wird geladen…</p> : <>
+      <ProvisioningChecklist steps={guide.steps} checked={steps} disabled={busy} onChange={setSteps}
+        extraRows={<ManagerInvitations environment={environment} tenantId={tenantId} request={request} checklistRow disabled={busy} available={Boolean(guide.clerk)} />}
+        renderCheck={(step) => ['clerk', 'mongodb', 'keys', 'custody', 'email'].includes(step.id) ?
+          <ActionButton compact icon={ArrowPathIcon} label={`${step.title}: Prüfen`} disabled={busy}
+            title="Alle technischen Verbindungen prüfen" onClick={() => void action('verify')} /> : null} />
+      <p className="field-hint">Vorhanden = konfiguriert · Geprüft = bestätigt · Häkchen = Arbeitsstand</p>
+      <p role="status">{guide.verification ? (guide.verificationFresh ? 'Verbindungen bestätigt.' : 'Frühere Prüfung; erneut prüfen.') : 'Noch nicht serverseitig bestätigt.'}</p>
+      <div className="form-actions">
+        <ActionButton icon={CheckIcon} label="Fortschritt speichern" disabled={busy} onClick={() => void action('save')} />
+        <ActionButton icon={CheckBadgeIcon} variant="primary" label="Verbindungen prüfen" disabled={busy} onClick={() => void action('verify')} />
+      </div>
+      {message && <p role="status">{message}</p>}
+    </>}
+  </section>;
 }

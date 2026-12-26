@@ -563,3 +563,27 @@ test('successful deletion clears details and recovery works after explicit delet
   );
   assert.ok(directoryReads >= 3);
 });
+
+test('credential editing reveals the selected saved value on demand without filling the replacement field', async () => {
+  let reads = 0;
+  const current: Tenant = { ...tenant, credentials: [{ id: 'mail', label: 'Mail password', status: 'active', revision: 1, updatedAt: '2026-12-26T00:00:00Z' }] };
+  render(<Explorer request={async (path, options) => {
+    if (path.endsWith('/credentials/mail/reveal')) {
+      reads++;
+      assert.equal(options?.method, 'POST');
+      assert.deepEqual(JSON.parse(String(options?.body)), { expectedRevision: 4 });
+      return { value: 'READBACK_CANARY' };
+    }
+    return path.includes('?') ? { items: [current], total: 1, page: 1, pageSize: 20 } : current;
+  }} />);
+  fireEvent.click(await screen.findByRole('button', { name: /Open FC Winikon/ }));
+  fireEvent.click(await screen.findByRole('tab', { name: 'Advanced' }));
+  fireEvent.click(await screen.findByRole('tab', { name: 'Credentials' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Replace' }));
+  assert.equal(reads, 0);
+  fireEvent.click(screen.getByRole('button', { name: 'Show saved value' }));
+  await screen.findByDisplayValue('READBACK_CANARY');
+  assert.equal((screen.getByLabelText('Secret value') as HTMLTextAreaElement).value, '');
+  fireEvent.click(screen.getByRole('button', { name: 'Hide saved value' }));
+  assert.equal(screen.queryByDisplayValue('READBACK_CANARY'), null);
+});

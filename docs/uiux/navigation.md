@@ -19,7 +19,7 @@ The query string identifies pages and sections. UI state reads the URL, so openi
 
 Other advanced `tab` values: `Configuration`, `Keys`, `Integrations`, `Credentials`, `Static secrets`, `Users`. `Advanced` is a grouping label; link to its actual subsection. Static secrets require the configured Vault.
 
-Setup editor IDs follow server checklist IDs: `clerk`, `claims`, `mongodb`, `keys`, `custody`, `email`. `invitation` opens the invitation row. Selecting a different setup row closes the preceding one. Back closes an editor opened from the checklist.
+Setup editor IDs follow server checklist IDs: `clerk`, `claims`, `mongodb`, `keys`, `custody`, `email`. `invitation` opens the invitation row. Each setup editor is a dedicated page view, addressed by the existing `setup` query parameter. The checklist is absent while editing. A breadcrumb links Tenants, the tenant overview, Setup and the current setting. Browser Back returns to the checklist; Forward reopens the editor. Edit pages render within the tenant detail area. The tenant list, filters, tenant header and management tabs remain visible.
 
 A tenant deep link loads details directly, even when its directory row is not on the current page. The API still controls access. Unavailable tenants show the normal request error; query parameters never grant permissions.
 
@@ -44,7 +44,7 @@ User navigation adds history entries. Replace an entry only for corrective updat
 
 Back/Forward is guarded while the workspace is saving. When workspace edits are dirty, ask whether to discard; cancelling restores the prior history position and preserves the draft. Keep the existing guards on tab and tenant buttons. Browser unload protection remains enabled for dirty platform edits.
 
-The URL contains navigation state only. It does not restore unsubmitted forms, revealed secrets, or mutation results. Editors that maintain their own draft must report dirty and busy state to the workspace before they gain additional navigation controls. Dialogs for credential/user/integration mutations and temporary team actions remain local UI state, not independently addressable pages.
+The URL contains navigation state only. It does not restore unsubmitted forms, revealed secrets, or mutation results. Setup editors report input changes and in-flight mutations to the workspace. Breadcrumb navigation also asks before discarding unsaved input. Other editors that maintain their own draft must report dirty and busy state to the workspace before they gain additional navigation controls. Dialogs for credential/user/integration mutations and temporary team actions remain local UI state, not independently addressable pages.
 
 ## Verification
 

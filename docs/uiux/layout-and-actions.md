@@ -7,7 +7,7 @@ Use one compact horizontal row per item: **setting → status and check → edit
 | Element | Current compact treatment |
 | --- | --- |
 | Table cells | 9px vertical, 10px horizontal padding |
-| Expanded editor | 12px padding |
+| Dedicated editor | Focused content area with compact breadcrumbs |
 | Related controls | 6–10px gaps |
 | Action button | 34px minimum desktop height; 40px on small screens |
 | Action icon | 17px, consistent outline style |
@@ -24,13 +24,13 @@ Use `ActionButton` for new shared actions. Use the existing Heroicons outline se
 | Action | Icon | Visible text |
 | --- | --- | --- |
 | Edit | Pencil square | Icon only in a repeated table column |
-| Close editor | X | Icon only beside the open row |
+| Return to setup | Breadcrumb link | Short “Setup” label |
 | Check / refresh status | Circular arrows | Icon only beside the affected status |
 | Verify all connections | Check badge | Keep the label: scope matters |
 | Save progress | Check | Keep the label |
 | Send invitation | Paper airplane | Keep the label: sends an email |
 
-Every icon button needs an accessible name, tooltip, hover state, focus ring, and disabled state. Name repeated actions with their item, for example “MongoDB bereitstellen: Prüfen”. Use `aria-expanded` and `aria-controls` on editor toggles. Do not hide the meaning of destructive actions behind an ambiguous icon.
+Every icon button needs an accessible name, tooltip, hover state, focus ring, and disabled state. Name repeated actions with their item, for example “MongoDB bereitstellen: Prüfen”. Edit actions navigate to a dedicated page; they do not expand the table. Use an accessible breadcrumb navigation with the current page marked by `aria-current="page"`. Do not hide the meaning of destructive actions behind an ambiguous icon.
 
 Primary buttons use the current theme accent and foreground. Secondary buttons use a subtle border. Read colors from theme variables so Green, White, Black, and club branding remain legible.
 
@@ -54,8 +54,8 @@ Missing Clerk invitation configuration is a setup state, not an unexpected error
 
 ## Editing and secrets
 
-Show details only after Edit. Put a short instruction above the available controls, then secondary technical information in a disclosure. Keep permission and lifecycle restrictions visible near the disabled action.
+Edit opens a dedicated page inside the tenant edit area, replacing only the Setup checklist. Keep the tenant list, tenant header, and management tabs visible. Show a compact breadcrumb: **Tenants → tenant → Setup → setting**. Put the form and its actions first. Move longer instructions, variable templates and references into “Anleitung & technische Details”. Keep only necessary permission and lifecycle restrictions beside disabled controls. Browser Back restores the checklist; breadcrumb navigation and browser Back protect unsaved input.
 
-Secret input is masked by default. MongoDB editing has Show/Hide for the value currently being entered. Never imply that an empty replacement field contains the saved secret. Saving clears the sensitive input. Saved-secret readback is not currently available in this setup UI; it requires a separately authorized API capability. Do not claim that Show retrieves an existing value.
+Secret input is masked by default. MongoDB editing has Show/Hide for the value currently being entered. Never imply that an empty replacement field contains the saved secret. Saving clears the sensitive input. Explorer administrators can use **Show saved value** in the MongoDB and administrative credential editors to retrieve the saved value on demand. **Hide saved value** discards it; closing the editor cancels pending reads. The saved value is read-only and never fills or submits the replacement field automatically. Each Show performs a fresh, uncached request with the observed revision. Server authorization permits Explorer administrators only; Club administrator access is insufficient. Runtime integration credentials and Vault-managed resources retain their separate existing workflows.
 
 Never place credentials, invitation tokens, or form drafts in URLs, history state, logs, or documentation examples.

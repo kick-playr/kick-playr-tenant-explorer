@@ -71,9 +71,7 @@ test('setup invitation row hides the form and checks current server status besid
     fireEvent.click(check);
     await screen.findByText('Eingeladen');
     fireEvent.click(screen.getByRole('button', { name: 'E-Mail-Einladung: Bearbeiten' }));
-    assert.ok(screen.getByLabelText('E-Mail-Adresse'));
-    assert.ok(screen.getByText('admin@example.ch'));
-    fireEvent.click(screen.getByRole('button', { name: 'E-Mail-Einladung: Schliessen' }));
+    assert.equal(new URLSearchParams(window.location.search).get('setup'), 'invitation');
     assert.equal(screen.queryByLabelText('E-Mail-Adresse'), null);
   } finally { cleanup(); }
 });
@@ -86,7 +84,7 @@ test('missing invitation configuration shows setup status instead of making a fa
     assert.equal(calls, 0);
     assert.equal((screen.getByRole('button', { name: 'Einladungsstatus prüfen' }) as HTMLButtonElement).disabled, true);
     fireEvent.click(screen.getByRole('button', { name: 'E-Mail-Einladung: Bearbeiten' }));
-    assert.ok(screen.getByText('Zuerst die Clerk-Einladungsbindung konfigurieren.'));
-    assert.equal((screen.getByRole('button', { name: 'Einladung senden' }) as HTMLButtonElement).disabled, true);
+    assert.equal(new URLSearchParams(window.location.search).get('setup'), 'invitation');
+    assert.equal(screen.queryByLabelText('E-Mail-Adresse'), null);
   } finally { cleanup(); }
 });

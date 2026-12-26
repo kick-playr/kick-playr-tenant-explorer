@@ -40,6 +40,8 @@ export async function proxyRequest(
   if(teamMatrixMatch&&!teamMatrixRoute)return fail(400,'Invalid team Matrix operation');
   const integrationTest = request.method === 'POST' &&
     /^clubs\/(development|test|preview|production)\/[a-z0-9][a-z0-9-]{0,63}\/integrations\/[a-z0-9][a-z0-9-]{0,63}\/(?:test-email|test-mailbox)$/.test(path);
+  const secretReveal = /^tenants\/(development|test|preview|production)\/[a-z0-9][a-z0-9-]{0,63}\/(?:onboarding\/mongo-url|credentials\/[a-z0-9][a-z0-9-]{0,63})\/reveal$/.test(path);
+  if (secretReveal && request.method !== 'POST') return fail(405, 'Secret readback requires POST');
   const club =
     teamMatrixRoute ||
     integrationTest ||
@@ -53,6 +55,7 @@ export async function proxyRequest(
     !(
       club ||
       path === 'access' ||
+      secretReveal ||
       /^tenants(?:\/(development|test|preview|production)\/[a-z0-9][a-z0-9-]{0,63}(?:\/(?:audit|keys|key-rotation|deletion(?:\/(?:recover|purge))?|onboarding(?:\/(?:save|verify|mongo-url|configure-keys))?|invitations(?:\/[A-Za-z0-9_-]{1,128}\/(?:resend|revoke|deliver|revoke-access))?|(?:users|credentials|integrations)\/[A-Za-z0-9_-]{1,128}))?)?$/.test(
         path,
       )

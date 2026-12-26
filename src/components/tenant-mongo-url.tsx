@@ -1,5 +1,6 @@
 'use client';
 import { useId, useState } from 'react';
+import { SavedSecret } from './saved-secret';
 export interface MongoUrlStatus {
   configured: boolean;
   editable: boolean;
@@ -12,8 +13,10 @@ export interface MongoUrlStatus {
 export function TenantMongoUrl({
   status,
   save,
+  reveal,
 }: {
   status?: MongoUrlStatus;
+  reveal?: (signal: AbortSignal) => Promise<{ value: string }>;
   save: (uri: string, expectedRevision: string) => Promise<MongoUrlStatus>;
 }) {
   const id = useId();
@@ -37,12 +40,12 @@ export function TenantMongoUrl({
       const result = await save(value, status.revision);
       setMessage(
         result.source === 'pending'
-          ? 'Verschlüsselt gespeichert. Die vollständige Runtime-Registrierung und Bereitstellung fehlen noch.'
-          : 'Verschlüsselt gespeichert. Die APIs müssen die Konfiguration neu laden.',
+          ? 'Verschlüsselt gespeichert. Einrichtung ausstehend.'
+          : 'Verschlüsselt gespeichert. APIs neu laden.',
       );
     } catch {
       setError(
-        'Speichern fehlgeschlagen. URL, Berechtigungen und aktuellen Konfigurationsstand prüfen; gegebenenfalls neu laden und die URL erneut eingeben.',
+        'Speichern fehlgeschlagen. URL prüfen und neu laden.',
       );
     } finally {
       setBusy(false);
@@ -51,25 +54,9 @@ export function TenantMongoUrl({
   return (
     <section aria-labelledby={id + '-title'}>
       <h3 id={id + '-title'}>MongoDB-Verbindung</h3>
-      <p>
-        {status?.configured
-          ? status.source === 'pending'
-            ? 'URL als verschlüsselter Vorbereitungsentwurf gespeichert; noch keine vollständige Runtime-Registrierung.'
-            : 'URL in der verschlüsselten Runtime-Konfiguration gespeichert.'
-          : 'Noch keine MongoDB-URL gespeichert.'}
-      </p>
-      <p>
-        Die gespeicherte URL wird nicht wieder angezeigt. Speichern prüft das
-        Format und die Zuordnung, stellt aber keine Datenbankverbindung her.
-      </p>
-      {!status?.available ? (
-        <p>Der Speicheradapter ist für diese Umgebung noch nicht verfügbar.</p>
-      ) : !status.editable ? (
-        <p>
-          Die URL kann nur während der Vorbereitung vor der ersten
-          Manager-Einladung geändert werden.
-        </p>
-      ) : null}
+      <p>{status?.configured ? status.source === 'pending' ? 'URL gespeichert · Einrichtung ausstehend' : 'URL gespeichert' : 'Noch keine URL gespeichert.'}</p>
+      {!status?.available ? <p>Speicheradapter nicht verfügbar.</p> : !status.editable ? <p>Änderungen nach der ersten Einladung gesperrt.</p> : null}
+      {status?.configured && reveal && <SavedSecret key={`${status.revision}/${busy}`} label="Gespeicherte MongoDB-URL" load={reveal} disabled={busy} />}
       <form onSubmit={(event) => void submit(event)} aria-busy={busy}>
         <div className="field">
           <label className="field-label" htmlFor={id + '-uri'}>
@@ -92,9 +79,7 @@ export function TenantMongoUrl({
           <button type="button" className="text-button" aria-pressed={visible}
             onClick={() => setVisible(!visible)}>{visible ? 'Verbergen' : 'Anzeigen'}</button>
           <p className="field-hint" id={id + '-help'}>
-            Vollständige URL mit eigener Vereinsdatenbank und den konfigurierten
-            Runtime-Zugangsdaten eintragen. Die gemeinsame Kontrolldatenbank
-            hier nicht verwenden.
+            Eigene Vereinsdatenbank verwenden, nicht die Kontrolldatenbank.
           </p>
         </div>
         <div className="form-actions">

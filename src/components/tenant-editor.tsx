@@ -1,5 +1,6 @@
 'use client';
 import { useQueryState } from '../lib/navigation';
+import { SavedSecret } from './saved-secret';
 import { TenantStaticSecrets } from './tenant-static-secrets';
 
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
@@ -717,6 +718,9 @@ export function TenantEditor({
                 environment={tenant.environment}
                 tenantId={tenant.id}
                 request={request}
+                dirty={dirty}
+                onDirtyChange={setDirty}
+                onBusyChange={(next) => { setBusy(next); onBusyChange(next); }}
               />
             </>
           )}
@@ -751,6 +755,7 @@ export function TenantEditor({
             <CredentialForm
               tenant={tenant}
               credentialId={typeof editing === 'string' ? editing : undefined}
+              request={request}
               busy={busy}
               mutate={mutate}
               onDirty={() => setDirty(true)}
@@ -838,12 +843,14 @@ function SaveForm({
 }
 function CredentialForm({
   tenant,
+  request,
   credentialId,
   busy,
   mutate,
   onDirty,
 }: {
   tenant: Tenant;
+  request: Transport;
   credentialId?: string;
   busy: boolean;
   mutate: Mutate;
@@ -884,6 +891,12 @@ function CredentialForm({
           placeholder="Club mail password"
         />
       </Field>
+      {credentialId && tenant.credentials.some((item) => item.id === credentialId && item.status === 'active') && (
+        <SavedSecret key={`${tenant.environment}/${tenant.id}/${credentialId}/${tenant.configRevision}/${busy}`} label="Saved credential"
+          disabled={busy} load={(signal) => request(`${tenantPath(tenant.environment, tenant.id)}/credentials/${encodeURIComponent(credentialId)}/reveal`, {
+            method: 'POST', signal, body: JSON.stringify({ expectedRevision: tenant.configRevision }),
+          }) as Promise<{ value: string }>} />
+      )}
       <Field
         label="Secret value"
         hint="Encrypted on the API server. Cleared from this form after submission. Disable linked integrations before replacing a value."
