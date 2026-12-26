@@ -1,4 +1,7 @@
 'use client';
+import { navigateQuery, useQueryState, useNavigationGuard } from '../lib/navigation';
+import { confirmTenantSmtpSave } from '../lib/tenant-smtp-save';
+import { ClubTeams } from './club-teams';
 import { TenantStaticSecrets } from './tenant-static-secrets';
 import Link from 'next/link';
 import { ClubBrandingProvider } from './club-branding-provider';
@@ -24,13 +27,20 @@ export function ClubExplorer({
   staticVault = false,
   account,
   request = apiRequest,
+  initialSection,
+  initialClub,
 }: {
   clubs: ClubSummary[];
+  initialSection?: 'teams';
+  initialClub?: { id: string; environment: string };
   staticVault?: boolean;
   account?: ReactNode;
   request?: Transport;
 }) {
-  const [selected, setSelected] = useState(clubs[0]!);
+  const [clubId] = useQueryState<string>('club', initialClub?.id ?? clubs[0]!.id);
+  const [clubEnvironment] = useQueryState<string>('environment', initialClub?.environment ?? clubs[0]!.environment);
+  const selected = clubs.find((club) => club.id === clubId && club.environment === clubEnvironment) ?? clubs[0]!;
+  const setSelected = (club: ClubSummary) => navigateQuery({ view: 'club', club: club.id, environment: club.environment });
   const connectionDrafts = useRef(new Set<string>());
   function connectionDirty(id: string, dirty: boolean) {
     if (dirty) setSaved(false);
@@ -38,11 +48,10 @@ export function ClubExplorer({
     else connectionDrafts.current.delete(id);
     setDirty(connectionDrafts.current.size > 0);
   }
-  const [tab, setTab] = useState<
-    'settings' | 'integrations' | 'static-secrets'
-  >('settings');
-  const [settingsSection, setSettingsSection] = useState('seasons');
-  const [integrationSection, setIntegrationSection] = useState('');
+  const [tab, setTab] = useQueryState<string>('section', initialSection ?? 'settings', ['settings', 'teams', 'integrations', ...(staticVault ? ['static-secrets'] : [])]);
+  const [settingsSection, setSettingsSection] = useQueryState<string>('settings', 'seasons');
+  const [integrationSection, setIntegrationSection] = useQueryState<string>('integration', '');
+  const [loadedScope, setLoadedScope] = useState('');
   const [settings, setSettings] = useState<ClubSettingsSnapshot | null>(null);
   const [connections, setConnections] = useState<Connection[] | null>(null);
   const [error, setError] = useState<unknown>(),
@@ -56,11 +65,12 @@ export function ClubExplorer({
   } | null>(null);
   const path = `clubs/${encodeURIComponent(selected.environment)}/${encodeURIComponent(selected.id)}`;
   useEffect(() => {
-    if (tab === 'static-secrets') return;
+    if (tab === 'static-secrets' || tab === 'teams') return;
     const abort = new AbortController();
     request(`${path}/${tab}`, { signal: abort.signal })
       .then((value) => {
         if (abort.signal.aborted) return;
+        setLoadedScope(path);
         if (tab === 'settings') setSettings(value as ClubSettingsSnapshot);
         else setConnections((value as { items: Connection[] }).items);
       })
@@ -113,6 +123,13 @@ export function ClubExplorer({
     setError(undefined);
     action();
   }
+  useNavigationGuard(busy, dirty, () => {
+    connectionDrafts.current.clear();
+    setDirty(false);
+    setSettings(null);
+    setConnections(null);
+    setRefresh((value) => value + 1);
+  });
   async function connect(c: Connection) {
     const popup = window.open('about:blank', '_blank');
     if (popup) popup.opener = null;
@@ -165,7 +182,11 @@ export function ClubExplorer({
               <div className="breadcrumb">
                 My club <span>/</span>
                 <strong>
-                  {tab === 'settings' ? 'Settings' : 'Integrations'}
+                  {tab === 'settings'
+                    ? 'Settings'
+                    : tab === 'teams'
+                      ? 'Teams'
+                      : 'Integrations'}
                 </strong>
               </div>
             </div>
@@ -213,6 +234,7 @@ export function ClubExplorer({
                   [
                     'settings',
                     'integrations',
+                    'teams',
                     ...(staticVault ? ['static-secrets' as const] : []),
                   ] as const
                 ).map((t) => (
@@ -231,9 +253,11 @@ export function ClubExplorer({
                   >
                     {t === 'settings'
                       ? 'Settings'
-                      : t === 'static-secrets'
-                        ? 'Static secrets'
-                        : 'Integrations'}
+                      : t === 'teams'
+                        ? 'Teams'
+                        : t === 'static-secrets'
+                          ? 'Static secrets'
+                          : 'Integrations'}
                   </button>
                 ))}
               </div>
@@ -252,6 +276,15 @@ export function ClubExplorer({
                   </Notice>
                 )}
                 {saved && <p role="status">Saved.</p>}
+                {tab === 'teams' && (
+                  <ClubTeams
+                    key={path}
+                    path={path}
+                    request={request}
+                    onBusyChange={setBusy}
+                    onDirtyChange={setDirty}
+                  />
+                )}
                 {tab === 'static-secrets' && (
                   <TenantStaticSecrets
                     environment={selected.environment}
@@ -259,7 +292,7 @@ export function ClubExplorer({
                   />
                 )}
                 {tab === 'settings' &&
-                  (!settings ? (
+                  (!settings || loadedScope !== path ? (
                     error ? null : (
                       <p>Loading club settings…</p>
                     )
@@ -291,7 +324,7 @@ export function ClubExplorer({
                   ))}
                 {tab === 'integrations' && (
                   <>
-                    {!connections ? (
+                    {!connections || loadedScope !== path ? (
                       error ? null : (
                         <p>Loading integrations…</p>
                       )
@@ -319,6 +352,57 @@ export function ClubExplorer({
                           if (result) setRefresh((n) => n + 1);
                         }}
                         onSave={async (c, secret) => {
+                          if ((c.provider === 'smtp' || c.provider === 'imap') && c.mail?.vault) {
+                            setBusy(true);
+                            setError(undefined);
+                            setSaved(false);
+                            try {
+                              const scope = new URLSearchParams({
+                                environment: selected.environment,
+                                ownerType: 'tenant',
+                                ownerId: selected.id,
+                              });
+                              await confirmTenantSmtpSave({
+                                path,
+                                connection: c,
+                                settings: secret,
+                                request,
+                                publish: async () => {
+                                  const response = await fetch(
+                                    `/api/vault-v2/tenant-${c.provider}/${encodeURIComponent(c.mail!.vault!.resourceId)}?${scope}`,
+                                    {
+                                      method: 'PUT',
+                                      headers: {
+                                        'content-type': 'application/json',
+                                      },
+                                      body: JSON.stringify({
+                                        connectionId: c.id,
+                                        expectedRevision: c.revision,
+                                        versionId: c.mail!.vault!.versionId,
+                                        settings: secret,
+                                      }),
+                                    },
+                                  );
+                                  const value = await response.json();
+                                  if (!response.ok)
+                                    throw Error(
+                                      value.error?.message ??
+                                        'Could not confirm mail settings in Vault.',
+                                    );
+                                  return value;
+                                },
+                              });
+                              setSaved(true);
+                              setRefresh((n) => n + 1);
+                              return true;
+                            } catch (error) {
+                              setError(error);
+                              setRefresh((n) => n + 1);
+                              return false;
+                            } finally {
+                              setBusy(false);
+                            }
+                          }
                           const result = await mutate(
                             `integrations/${c.id}`,
                             'PUT',

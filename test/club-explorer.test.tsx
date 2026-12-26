@@ -211,7 +211,7 @@ test('mail settings show safe configuration and create SMTP with a null revision
   const user = await screen.findByLabelText('Username');
   assert.equal(
     (screen.getByLabelText('Sender address') as HTMLInputElement).readOnly,
-    true,
+    false,
   );
   fireEvent.change(user, { target: { value: 'club-user' } });
   const password = screen.getByLabelText('New password') as HTMLInputElement;
@@ -225,6 +225,7 @@ test('mail settings show safe configuration and create SMTP with a null revision
       port: 587,
       user: 'club-user',
       password: 'NEW_MAIL_PASSWORD',
+      fromAddress: 'club@example.org',
     },
   });
   await waitFor(() => assert.equal(password.value, ''));
@@ -324,4 +325,26 @@ test('Bexio mappings remain reachable before an OAuth connection is configured',
     screen.queryByRole('heading', { name: 'OAuth client settings' }),
     null,
   );
+});
+
+test('Teams tab combines inventory and readiness and opens the season editor without rendering integration settings', async () => {
+  const request: Transport = async (path) =>
+    path.endsWith('/teams')
+      ? {
+          catalog: {
+            id: 'catalog',
+            hash: 'one',
+            items: [{ id: 123, name: 'A', isTeam: true, saison: ['26.1'] }],
+          },
+          operations: [],
+        }
+      : path.endsWith('/readiness')
+        ? { checkedAt: '2026-11-08T12:00:00Z', items: [] }
+        : settings;
+  render(<ClubExplorer clubs={clubs} request={request} />);
+  await screen.findByLabelText('Current season');
+  fireEvent.click(screen.getByRole('button', { name: 'Teams' }));
+  await screen.findByRole('button', { name: 'A #123 · Current 26.1' });
+  assert.ok(screen.getByRole('region', { name: 'All teams' }));
+  assert.equal(screen.queryByLabelText('Current season'), null);
 });

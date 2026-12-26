@@ -31,8 +31,9 @@ export function CreateTenant({
   return (
     <Dialog title="Create a tenant" onClose={onClose} busy={busy}>
       <p className="muted modal-intro">
-        Start with a club’s identity and routing. New tenants stay in
-        provisioning until you activate them.
+        Create the club’s identity and routing, prepare its infrastructure, then
+        invite the first administrator. The club administrator completes the
+        settings and integrations before using the club’s features.
       </p>
       <form
         onSubmit={async (event) => {
@@ -101,14 +102,6 @@ export function CreateTenant({
                 placeholder="FC Winikon"
               />
             </Field>
-            <Field label="Locale">
-              <input
-                name="locale"
-                required
-                defaultValue="de-CH"
-                maxLength={35}
-              />
-            </Field>
             <div className="span-full">
               <Field
                 label="Canonical hostname"
@@ -134,6 +127,19 @@ export function CreateTenant({
                 />
               </Field>
             </div>
+          </div>
+          <details className="settings-group">
+            <summary>Advanced options</summary>
+            <p className="muted">Locale and secret references are filled automatically. Change them only for an existing platform binding.</p>
+            <div className="form-grid">
+            <Field label="Locale">
+              <input
+                name="locale"
+                required
+                defaultValue="de-CH"
+                maxLength={35}
+              />
+            </Field>
             <Field
               label="MongoDB reference"
               hint="An opaque reference, never a connection URI."
@@ -158,7 +164,8 @@ export function CreateTenant({
                 placeholder="workflow-local:fc-winikon:key"
               />
             </Field>
-          </div>
+            </div>
+          </details>
         </fieldset>
         {error ? <ErrorText error={error} /> : null}
         <footer className="form-actions">

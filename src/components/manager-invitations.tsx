@@ -1,7 +1,9 @@
 'use client';
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useId, useState, type FormEvent } from 'react';
 import { type Transport, tenantPath } from '../lib/api';
-import { ErrorText } from './ui';
+import { useQueryState } from '../lib/navigation';
+import { ErrorText, ActionButton } from './ui';
+import { ArrowPathIcon, PencilSquareIcon, XMarkIcon, PaperAirplaneIcon } from '@heroicons/react/24/outline';
 interface Invitation {
   id: string;
   recipient: { kind: string; email?: string; subject?: string };
@@ -15,11 +17,21 @@ export function ManagerInvitations({
   environment,
   tenantId,
   request,
+  checklistRow = false,
+  disabled = false,
+  available = true,
 }: {
   environment: string;
   tenantId: string;
   request: Transport;
+  checklistRow?: boolean;
+  disabled?: boolean;
+  available?: boolean;
 }) {
+  const editorId = useId();
+  const [setup, setSetup] = useQueryState<string>('setup', '');
+  const expanded = checklistRow && setup === 'invitation';
+  const [loaded, setLoaded] = useState(false);
   const [items, setItems] = useState<Invitation[]>([]),
     [mode, setMode] = useState('email'),
     [recipient, setRecipient] = useState(''),
@@ -28,16 +40,17 @@ export function ManagerInvitations({
     [message, setMessage] = useState('');
   const path = `${tenantPath(environment, tenantId)}/invitations`;
   useEffect(() => {
+    if (!available) return;
     const c = new AbortController();
     request(path, { signal: c.signal })
       .then((x) => {
-        if (!c.signal.aborted) setItems(x as Invitation[]);
+        if (!c.signal.aborted) { setItems(x as Invitation[]); setLoaded(true); }
       })
       .catch((e) => {
         if (!c.signal.aborted) setError(e);
       });
     return () => c.abort();
-  }, [path, request]);
+  }, [path, request, available]);
   async function action(
     id: string,
     kind: 'resend' | 'revoke' | 'deliver' | 'revoke-access',
@@ -106,20 +119,13 @@ export function ManagerInvitations({
       setBusy(false);
     }
   }
-  return (
+  const editor = (
     <section aria-label="Manager-Einladungen">
-      <h2>Manager einladen</h2>
-      <p>
-        Verein: <strong>{tenantId}</strong>. Die Plattform lädt den ersten
-        Manager als Eigentümer ein. Weitere Einladungen folgen nach
-        abgeschlossener Einrichtung.
-      </p>
-      <p>
-        Rolle: Vereinsmanager · Link gültig für sieben Tage. Die Annahme erteilt
-        noch keinen Zugang zum Vereinsbetrieb.
-      </p>
-      <form onSubmit={submit}>
-        <fieldset disabled={busy}>
+      {!checklistRow && <h2>Manager einladen</h2>}
+      <p>Vereinsmanager per E-Mail einladen. Link gültig für sieben Tage.</p>
+      {!available && <p role="status">Zuerst die Clerk-Einladungsbindung konfigurieren.</p>}
+      <form className="invitation-form" onSubmit={submit}>
+        <fieldset disabled={busy || disabled || !available}>
           <label>
             Empfängerart{' '}
             <select value={mode} onChange={(e) => setMode(e.target.value)}>
@@ -137,9 +143,7 @@ export function ManagerInvitations({
               maxLength={254}
             />
           </label>
-          <button className="button primary" disabled={busy}>
-            Einladung senden
-          </button>
+          <ActionButton type="submit" icon={PaperAirplaneIcon} variant="primary" label="Einladung senden" disabled={busy || disabled || !available} />
         </fieldset>
       </form>
       {error ? <ErrorText error={error} /> : null}
@@ -161,7 +165,7 @@ export function ManagerInvitations({
               <div>
                 {i.state === 'accepted' && i.membershipState !== 'revoked' && (
                   <button
-                    disabled={busy}
+                    disabled={busy || disabled || !available}
                     onClick={() => void action(i.id, 'revoke-access')}
                   >
                     Zugang widerrufen
@@ -170,13 +174,13 @@ export function ManagerInvitations({
                 {['pending', 'expired'].includes(i.state) && (
                   <>
                     <button
-                      disabled={busy}
+                      disabled={busy || disabled || !available}
                       onClick={() => void action(i.id, 'resend')}
                     >
                       Neu senden (alter Link wird ungültig)
                     </button>
                     <button
-                      disabled={busy}
+                      disabled={busy || disabled || !available}
                       onClick={() => void action(i.id, 'revoke')}
                     >
                       Widerrufen
@@ -185,7 +189,7 @@ export function ManagerInvitations({
                       i.delivery.status,
                     ) && (
                       <button
-                        disabled={busy}
+                        disabled={busy || disabled || !available}
                         onClick={() => void action(i.id, 'deliver')}
                       >
                         Versand erneut versuchen
@@ -204,4 +208,33 @@ export function ManagerInvitations({
       </p>
     </section>
   );
+  if (!checklistRow) return editor;
+  const accepted = items.some((item) => item.state === 'accepted' && item.membershipState !== 'revoked');
+  const pending = items.some((item) => item.state === 'pending');
+  const deliveryFailed = items.some((item) => item.state === 'pending' && item.delivery.status === 'failed');
+  const status = !available ? 'Nicht eingerichtet' : error ? 'Nicht verfügbar' : !loaded ? 'Wird geladen…' : accepted ? 'Angenommen' : deliveryFailed ? 'Versand fehlgeschlagen' : pending ? 'Eingeladen' : 'Offen';
+  async function checkStatus() {
+    setBusy(true);
+    setError(undefined);
+    try {
+      setItems((await request(path)) as Invitation[]);
+      setLoaded(true);
+    } catch (error) { setError(error); }
+    finally { setBusy(false); }
+  }
+  return <>
+    <tr>
+      <th scope="row">E-Mail-Einladung</th>
+      <td><div className="setup-status"><span role="status">{status}</span>
+        <ActionButton compact icon={ArrowPathIcon} disabled={busy || disabled || !available}
+          label="Einladungsstatus prüfen" onClick={() => void checkStatus()} />
+      </div></td>
+      <td><ActionButton compact icon={expanded ? XMarkIcon : PencilSquareIcon} disabled={busy || disabled}
+        label={`E-Mail-Einladung: ${expanded ? 'Schliessen' : 'Bearbeiten'}`}
+        aria-expanded={expanded} aria-controls={editorId}
+        onClick={() => setSetup(expanded ? '' : 'invitation')} /></td>
+    </tr>
+    {error && !expanded && <tr><td colSpan={3}><p role="alert" className="setup-inline-error">Einladungsstatus nicht verfügbar. Clerk-Konfiguration und API-Verbindung prüfen, dann erneut versuchen.</p></td></tr>}
+    {expanded && <tr id={editorId}><td colSpan={3} className="setup-editor">{editor}</td></tr>}
+  </>;
 }

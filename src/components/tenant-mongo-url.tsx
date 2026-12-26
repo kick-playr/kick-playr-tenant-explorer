@@ -17,6 +17,7 @@ export function TenantMongoUrl({
   save: (uri: string, expectedRevision: string) => Promise<MongoUrlStatus>;
 }) {
   const id = useId();
+  const [visible, setVisible] = useState(false);
   const [uri, setUri] = useState(''),
     [busy, setBusy] = useState(false),
     [message, setMessage] = useState(''),
@@ -77,7 +78,7 @@ export function TenantMongoUrl({
           <input
             id={id + '-uri'}
             name="mongodb-uri"
-            type="password"
+            type={visible ? 'text' : 'password'}
             autoComplete="new-password"
             spellCheck={false}
             maxLength={8192}
@@ -88,6 +89,8 @@ export function TenantMongoUrl({
             placeholder="mongodb+srv://BENUTZER:PASSWORT@CLUSTER/VEREINSDATENBANK?authSource=admin"
             aria-describedby={id + '-help'}
           />
+          <button type="button" className="text-button" aria-pressed={visible}
+            onClick={() => setVisible(!visible)}>{visible ? 'Verbergen' : 'Anzeigen'}</button>
           <p className="field-hint" id={id + '-help'}>
             Vollständige URL mit eigener Vereinsdatenbank und den konfigurierten
             Runtime-Zugangsdaten eintragen. Die gemeinsame Kontrolldatenbank

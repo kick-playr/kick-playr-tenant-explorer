@@ -1,5 +1,6 @@
 'use client';
 
+import { navigateQuery, useQueryState, useNavigationGuard } from '../lib/navigation';
 import { BrandLogo } from './theme-logo';
 import Link from 'next/link';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
@@ -35,10 +36,14 @@ export function Explorer({
   request?: Transport;
   account?: ReactNode;
 }) {
-  const [query, setQuery] = useState('');
-  const [environment, setEnvironment] = useState('');
-  const [status, setStatus] = useState('');
-  const [page, setPage] = useState(1);
+  const [query, setQuery] = useQueryState<string>('search', '');
+  const [environment, setEnvironment] = useQueryState<string>('filterEnvironment', '');
+  const [status, setStatus] = useQueryState<string>('status', '');
+  const [pageValue, setPageValue] = useQueryState<string>('page', '1');
+  const page = Math.max(1, Number.parseInt(pageValue, 10) || 1);
+  const setPage = (next: number | ((previous: number) => number)) => setPageValue(String(typeof next === 'function' ? next(page) : next));
+  const [routeTenant] = useQueryState<string>('tenant', '');
+  const [routeEnvironment] = useQueryState<string>('environment', '');
   const [refresh, setRefresh] = useState(0);
   const [list, setList] = useState<TenantList | null>(null);
   const [listLoading, setListLoading] = useState(true);
@@ -46,7 +51,9 @@ export function Explorer({
   const [selected, setSelected] = useState<TenantSummary | null>(null);
   const [tenant, setTenant] = useState<Tenant | null>(null);
   const [detailError, setDetailError] = useState<unknown>();
-  const [creating, setCreating] = useState(false);
+  const [dialog, setDialog] = useQueryState<string>('dialog', '');
+  const creating = dialog === 'create-tenant';
+  const setCreating = (open: boolean) => setDialog(open ? 'create-tenant' : '');
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
   const [editorEpoch, setEditorEpoch] = useState(0);
@@ -114,9 +121,10 @@ export function Explorer({
     setEditorEpoch(generation);
     return generation;
   }
-  async function open(summary: TenantSummary) {
+  async function open(summary: TenantSummary, fromHistory = false) {
     if (saving) return;
     if (dirty && !window.confirm('Discard unsaved changes?')) return;
+    if (!fromHistory) navigateQuery({ tenant: summary.id, environment: summary.environment, tab: 'Overview', setup: null });
     const generation = invalidateEditor();
     const controller = new AbortController();
     detailRequest.current = controller;
@@ -137,6 +145,20 @@ export function Explorer({
         setDetailError(error);
     }
   }
+  useNavigationGuard(saving, dirty, () => setDirty(false));
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      if (!routeTenant || !routeEnvironment) {
+        if (selected) { invalidateEditor(); setSelected(null); setTenant(null); }
+        return;
+      }
+      if (selected?.id === routeTenant && selected.environment === routeEnvironment) return;
+      void open({ id: routeTenant, environment: routeEnvironment } as TenantSummary, true);
+    }, 0);
+    return () => window.clearTimeout(timer);
+    // The URL owns selection; existing request generations reject stale responses.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [routeTenant, routeEnvironment]);
   function updated(next: Tenant) {
     setTenant(next);
     setSelected(next);
@@ -154,6 +176,7 @@ export function Explorer({
   function deleted() {
     invalidateEditor();
     listRequest.current?.abort();
+    navigateQuery({ tenant: null, environment: null, tab: null, setup: null }, true);
     setSelected(null);
     setTenant(null);
     setDetailError(undefined);
@@ -398,6 +421,7 @@ export function Explorer({
                   onClick={() => {
                     if (!dirty || window.confirm('Discard unsaved changes?')) {
                       invalidateEditor();
+                      navigateQuery({ tenant: null, environment: null, tab: null, setup: null });
                       setSelected(null);
                       setTenant(null);
                       setDirty(false);
@@ -493,6 +517,7 @@ export function Explorer({
             invalidateEditor();
             setCreating(false);
             setDirty(false);
+            navigateQuery({ tenant: created.id, environment: created.environment, tab: 'Setup', setup: null });
             setSelected(created);
             setTenant(created);
             setDetailError(undefined);

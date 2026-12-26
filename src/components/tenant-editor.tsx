@@ -1,4 +1,5 @@
 'use client';
+import { useQueryState } from '../lib/navigation';
 import { TenantStaticSecrets } from './tenant-static-secrets';
 
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
@@ -28,7 +29,6 @@ import {
   value,
 } from './ui';
 import { TenantDeletion } from './tenant-deletion';
-import { ManagerInvitations } from './manager-invitations';
 import { TenantProvisioning } from './tenant-provisioning';
 import { TenantKeys } from './tenant-keys';
 import {
@@ -36,20 +36,21 @@ import {
   hasTenantAdministratorPermissions,
 } from '../lib/tenant-permissions';
 
-const tabs = [
-  'Overview',
-  'Domains',
-  'Configuration',
-  'Keys',
-  'Integrations',
-  'Credentials',
-  'Static secrets',
-  'Users',
-  'Invitations',
-  'Onboarding',
-  'Audit',
+const primaryTabs = ['Overview', 'Setup', 'Audit', 'Advanced'] as const;
+const maintenanceTabs = [
+  'Domains', 'Configuration', 'Keys', 'Integrations', 'Credentials', 'Static secrets', 'Users',
 ] as const;
-type Tab = (typeof tabs)[number];
+type MaintenanceTab = (typeof maintenanceTabs)[number];
+type Tab = Exclude<(typeof primaryTabs)[number], 'Advanced'> | MaintenanceTab;
+function isMaintenance(tab: string): tab is MaintenanceTab {
+  return maintenanceTabs.some((candidate) => candidate === tab);
+}
+function adjacentTab<T extends string>(tabs: readonly T[], current: T, key: string): T | undefined {
+  if (key === 'Home') return tabs[0];
+  if (key === 'End') return tabs[tabs.length - 1];
+  if (key !== 'ArrowRight' && key !== 'ArrowLeft') return;
+  return tabs[(tabs.indexOf(current) + (key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length];
+}
 type Mutate = (
   suffix: string,
   method: string,
@@ -76,7 +77,10 @@ export function TenantEditor({
   onReload: () => void;
   onDeleted?: () => void;
 }) {
-  const [tab, setTab] = useState<Tab>('Overview');
+  const [tab, setTab] = useQueryState<Tab>('tab', 'Overview', [...primaryTabs.filter((t) => t !== 'Advanced'), ...maintenanceTabs.filter((t) => staticVault || t !== 'Static secrets')]);
+  const [lastMaintenanceTab, setLastMaintenanceTab] = useState<MaintenanceTab>('Domains');
+  const advanced = isMaintenance(tab);
+  const visibleMaintenanceTabs = maintenanceTabs.filter((t) => staticVault || t !== 'Static secrets');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>();
   const [saved, setSaved] = useState(false);
@@ -135,6 +139,8 @@ export function TenantEditor({
     setError(undefined);
     setSaved(false);
     setTab(next);
+    if (isMaintenance(next)) setLastMaintenanceTab(next);
+    return true;
   }
   if (tenant.deletionId)
     return (
@@ -210,48 +216,55 @@ export function TenantEditor({
         </button>
       </div>
       <div className="tabs" role="tablist" aria-label="Tenant management">
-        {tabs
-          .filter((t) => staticVault || t !== 'Static secrets')
-          .map((t) => (
+        {primaryTabs.map((t) => {
+          const selected = t === 'Advanced' ? advanced : tab === t;
+          return (
             <button
-              type="button"
-              key={t}
-              id={`tab-${t}`}
-              role="tab"
-              aria-label={t}
-              aria-selected={tab === t}
-              aria-controls="tenant-panel"
-              tabIndex={tab === t ? 0 : -1}
-              disabled={busy}
-              onClick={() => changeTab(t)}
+              type="button" key={t} id={`tab-${t}`} role="tab"
+              aria-selected={selected} aria-controls="tenant-panel"
+              tabIndex={selected ? 0 : -1} disabled={busy}
+              onClick={() => changeTab(t === 'Advanced' ? lastMaintenanceTab : t)}
               onKeyDown={(event) => {
-                if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') {
-                  event.preventDefault();
-                  const next =
-                    tabs[
-                      (tabs.indexOf(t) +
-                        (event.key === 'ArrowRight' ? 1 : tabs.length - 1)) %
-                        tabs.length
-                    ]!;
-                  changeTab(next);
+                const next = adjacentTab(primaryTabs, t, event.key);
+                if (!next) return;
+                event.preventDefault();
+                if (next === t || changeTab(next === 'Advanced' ? lastMaintenanceTab : next))
                   document.getElementById(`tab-${next}`)?.focus();
-                }
               }}
-            >
-              {t}
-              {t === 'Users' && (
-                <small>
-                  {tenant.users.filter((u) => u.status === 'active').length}
-                </small>
-              )}
-            </button>
-          ))}
+            >{t}</button>
+          );
+        })}
       </div>
+      {advanced && (
+        <div className="advanced-maintenance">
+          <p className="muted">Technical maintenance for platform administrators. Club settings and integrations are managed by the club administrator in My club settings.</p>
+          <div className="tabs" role="tablist" aria-label="Technical maintenance">
+            {visibleMaintenanceTabs.map((t) => (
+              <button
+                type="button" key={t} id={`tab-${t}`} role="tab" aria-label={t}
+                aria-selected={tab === t} aria-controls="tenant-panel"
+                tabIndex={tab === t ? 0 : -1} disabled={busy}
+                onClick={() => changeTab(t)}
+                onKeyDown={(event) => {
+                  const next = adjacentTab(visibleMaintenanceTabs, t, event.key);
+                  if (!next) return;
+                  event.preventDefault();
+                  if (next === tab || changeTab(next))
+                    document.getElementById(`tab-${next}`)?.focus();
+                }}
+              >
+                {t}
+                {t === 'Users' && <small>{tenant.users.filter((u) => u.status === 'active').length}</small>}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
       <div
         className="tab-content"
         role="tabpanel"
         id="tenant-panel"
-        aria-labelledby={`tab-${tab}`}
+        aria-labelledby={advanced ? `tab-Advanced tab-${tab}` : `tab-${tab}`}
       >
         {error ? <ErrorText error={error} /> : null}
         {error instanceof ApiError && error.status === 409 && (
@@ -343,9 +356,7 @@ export function TenantEditor({
               />
               {tenant.status === 'provisioning' && (
                 <Notice>
-                  Set up the tenant’s runtime bindings, database and identity
-                  provider before activation. Creating this record does not
-                  provision infrastructure.
+                  Open Setup to prepare authentication, database and keys, then invite the first club administrator. The administrator configures the club and completes onboarding before activation.
                 </Notice>
               )}
             </>
@@ -700,19 +711,14 @@ export function TenantEditor({
               )}
             </>
           )}
-          {tab === 'Invitations' && (
-            <ManagerInvitations
-              environment={tenant.environment}
-              tenantId={tenant.id}
-              request={request}
-            />
-          )}
-          {tab === 'Onboarding' && (
-            <TenantProvisioning
-              environment={tenant.environment}
-              tenantId={tenant.id}
-              request={request}
-            />
+          {tab === 'Setup' && (
+            <>
+              <TenantProvisioning
+                environment={tenant.environment}
+                tenantId={tenant.id}
+                request={request}
+              />
+            </>
           )}
           {tab === 'Audit' && <Audit tenant={tenant} request={request} />}
         </div>
