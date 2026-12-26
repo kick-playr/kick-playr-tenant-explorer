@@ -79,6 +79,7 @@ test('operator checklist distinguishes manual acknowledgements from verified inf
     emailConfigured: false,
   };
   const transport = async (path: string, options?: RequestInit) => {
+    if (path.endsWith('/invitations')) return [];
     calls.push({
       path,
       body: options?.body ? JSON.parse(String(options.body)) : undefined,
@@ -106,8 +107,7 @@ test('operator checklist distinguishes manual acknowledgements from verified inf
       steps: ['clerk'],
       expectedRevision: 0,
     });
-    assert.ok(screen.getByText('workflow-local:club:mongo'));
-    assert.ok(screen.getByText(/HSM.*nicht verfügbar/));
+    assert.equal(screen.queryByText('workflow-local:club:mongo'), null);
   } finally {
     cleanup();
   }
@@ -125,7 +125,7 @@ test('saving the MongoDB URL updates the setup revision and clears old readiness
   };
   let guide = {
     onboardingRevision: 3,
-    steps: [],
+    steps: [{ id: 'mongodb', title: 'MongoDB', instructions: 'Datenbank einrichten.' }, { id: 'keys', title: 'Schlüssel', instructions: 'Schlüssel einrichten.' }],
     references: {
       mongoUri: 'workflow-local:demo:mongo',
       key: 'workflow-local:demo:key',
@@ -141,6 +141,7 @@ test('saving the MongoDB URL updates the setup revision and clears old readiness
     mongo: status,
   };
   const request = async (path: string, options?: RequestInit) => {
+    if (path.endsWith('/invitations')) return [];
     if (!options) return guide;
     const body = JSON.parse(String(options.body));
     calls.push({ path, body });
@@ -169,7 +170,13 @@ test('saving the MongoDB URL updates the setup revision and clears old readiness
         request={request}
       />,
     );
+    fireEvent.click(await screen.findByRole('button', { name: 'MongoDB: Bearbeiten' }));
     const input = await screen.findByLabelText('MongoDB-URL');
+    assert.equal((input as HTMLInputElement).type, 'password');
+    fireEvent.click(screen.getByRole('button', { name: 'Anzeigen' }));
+    assert.equal((input as HTMLInputElement).type, 'text');
+    fireEvent.click(screen.getByRole('button', { name: 'Verbergen' }));
+    assert.equal((input as HTMLInputElement).type, 'password');
     fireEvent.change(input, {
       target: {
         value:
@@ -204,7 +211,7 @@ test('configures tenant keys without a runtime row and shares the new revision w
   }));
   const guide = {
     onboardingRevision: 1,
-    steps: [],
+    steps: [{ id: 'mongodb', title: 'MongoDB', instructions: 'Datenbank einrichten.' }, { id: 'keys', title: 'Schlüssel', instructions: 'Schlüssel einrichten.' }],
     references: {
       mongoUri: 'workflow-local:demo:mongo',
       key: 'workflow-local:demo:key',
@@ -232,6 +239,7 @@ test('configures tenant keys without a runtime row and shares the new revision w
   };
   const calls: string[] = [];
   const request = async (path: string, options?: RequestInit) => {
+    if (path.endsWith('/invitations')) return [];
     if (!options) return guide;
     calls.push(path);
     const body = JSON.parse(String(options.body));
@@ -264,6 +272,7 @@ test('configures tenant keys without a runtime row and shares the new revision w
         request={request}
       />,
     );
+    fireEvent.click(await screen.findByRole('button', { name: 'Schlüssel: Bearbeiten' }));
     fireEvent.click(
       await screen.findByRole('button', { name: 'Schlüssel konfigurieren' }),
     );
@@ -276,6 +285,7 @@ test('configures tenant keys without a runtime row and shares the new revision w
       ).disabled,
       true,
     );
+    fireEvent.click(screen.getByRole('button', { name: 'MongoDB: Bearbeiten' }));
     fireEvent.change(screen.getByLabelText('MongoDB-URL'), {
       target: { value: 'mongodb://PRIVATE_URI' },
     });
@@ -292,4 +302,27 @@ test('configures tenant keys without a runtime row and shares the new revision w
   } finally {
     cleanup();
   }
+});
+
+test('minimal creation shows only identity and routing with technical overrides collapsed', async () => {
+  let submitted: Record<string, unknown> | undefined;
+  try {
+    render(<CreateTenant request={async (_path, options) => {
+      submitted = JSON.parse(String(options?.body));
+      return {};
+    }} onCreated={() => {}} onClose={() => {}} />);
+    const advanced = screen.getByText('Advanced options').closest('details');
+    assert.ok(advanced);
+    assert.equal(advanced.open, false);
+    for (const label of ['Locale', 'MongoDB reference', 'Encryption key reference']) {
+      assert.ok(advanced.contains(screen.getByLabelText(label)));
+    }
+    for (const [label, value] of [['Tenant ID', 'new-club'], ['Display name', 'New club'], ['Canonical hostname', 'new-club.kick-playr.ch'], ['Identity realm', 'https://club.clerk.accounts.dev']]) {
+      fireEvent.change(screen.getByLabelText(label!), { target: { value } });
+    }
+    fireEvent.click(screen.getByRole('button', { name: 'Create provisioning tenant' }));
+    await waitFor(() => assert.ok(submitted));
+    assert.equal((submitted!.public as {locale:string}).locale, 'de-CH');
+    assert.deepEqual(submitted!.secretReferences, { mongoUri: 'workflow-local:new-club:mongo', key: 'workflow-local:new-club:key' });
+  } finally { cleanup(); }
 });

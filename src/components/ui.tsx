@@ -7,6 +7,9 @@ import {
   useRef,
   type ReactElement,
   type ReactNode,
+  type ComponentType,
+  type SVGProps,
+  type ButtonHTMLAttributes,
 } from 'react';
 import { XMarkIcon } from '@heroicons/react/24/outline';
 
@@ -157,3 +160,16 @@ export const lines = (value: FormDataEntryValue | null) =>
     .filter(Boolean);
 export const value = (form: FormData, key: string) =>
   String(form.get(key) ?? '').trim();
+
+/** Compact actions retain an accessible name and a visible hover label. */
+export function ActionButton({ icon: Icon, label, compact = false, variant = 'secondary', className = '', ...props }: ButtonHTMLAttributes<HTMLButtonElement> & {
+  icon: ComponentType<SVGProps<SVGSVGElement>>;
+  label: string;
+  compact?: boolean;
+  variant?: 'primary' | 'secondary' | 'danger';
+}) {
+  return <button type="button" {...props} className={`action-button action-${variant} ${compact ? 'action-compact' : ''} ${className}`}
+    aria-label={props['aria-label'] ?? label} title={props.title ?? label}>
+    <Icon aria-hidden="true" />{!compact && <span>{label}</span>}
+  </button>;
+}

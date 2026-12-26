@@ -2761,3 +2761,55 @@ input[type='checkbox'] {
 @media (max-width: 760px) { .team-card { grid-template-columns: 1fr; } }
 
 .team-matrix-room-name { font-weight: 600; overflow-wrap: anywhere; }
+
+.setup-table-wrap { overflow-x: auto; }
+.setup-table { width: 100%; border-collapse: collapse; text-align: left; }
+.setup-table th, .setup-table td { padding: 14px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.setup-table thead th { font-size: 12px; color: var(--muted); }
+.setup-table tbody th { font-weight: 600; }
+.setup-status, .setup-status label { display: flex; align-items: center; gap: 8px; }
+.setup-status { flex-wrap: wrap; }
+.setup-status label { white-space: nowrap; }
+.setup-status input { accent-color: var(--theme-success-ink); }
+.setup-table .setup-editor { padding: 16px 20px; background: var(--theme-subtle); }
+.setup-editor > p { margin-top: 0; }
+.setup-editor pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* Compact administration: alignment supplies structure; spacing stays restrained. */
+.action-button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 34px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 7px; background: var(--theme-surface); color: inherit; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; transition: filter 120ms, box-shadow 120ms; }
+.action-button svg { width: 17px; height: 17px; flex: none; }
+.action-button:hover:not(:disabled) { filter: brightness(.96); box-shadow: 0 1px 3px #0002; }
+.action-button:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+.action-button:disabled { opacity: .45; cursor: not-allowed; }
+.action-compact { width: 34px; padding: 7px; }
+.action-primary { background: var(--accent); color: var(--theme-button-ink); border-color: transparent; }
+.action-danger { color: var(--theme-error-ink); }
+.setup-table th, .setup-table td { padding: 9px 10px; vertical-align: middle; }
+.setup-table th:first-child { width: 46%; }
+.setup-table th:last-child { width: 64px; }
+.setup-table .setup-editor { padding: 12px; background: var(--theme-subtle); }
+.setup-editor section > p, .setup-editor > p { margin: 6px 0; }
+.setup-editor ul { margin: 6px 0; padding-left: 20px; }
+.setup-editor .field { margin-bottom: 8px; }
+.setup-editor form .field { max-width: none; }
+.setup-editor dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 12px; }
+.setup-editor dd { margin: 0; overflow-wrap: anywhere; }
+.invitation-form fieldset { display: flex; align-items: end; gap: 10px; flex-wrap: wrap; }
+.invitation-form label { display: grid; gap: 4px; flex: 1 1 200px; }
+.setup-editor section[aria-label='Manager-Einladungen'] > ul { list-style: none; padding: 0; }
+.setup-editor section[aria-label='Manager-Einladungen'] > ul > li { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; padding: 8px 0; border-top: 1px solid var(--line); }
+.setup-inline-error { margin: 0; font-size: 13px; color: var(--theme-error-ink); }
+.settings-group > p, .panel-heading p { margin: 6px 0; }
+.form-actions { gap: 8px; margin-top: 12px; }
+@media (max-width: 640px) { .action-button { min-height: 40px; } .action-compact { width: 40px; } .setup-table th, .setup-table td { padding: 8px 6px; } }
+
+/* Keep surrounding panels as compact as their lists. */
+.tenant-heading { padding: 18px 20px 12px; gap: 12px; }
+.tenant-meta { padding: 0 20px 12px; gap: 12px; }
+.tab-content { padding: 18px 20px; }
+.panel-heading { margin-bottom: 14px; gap: 10px; }
+@media (max-width: 640px) {
+  .tenant-heading { padding: 14px 12px 10px; }
+  .tenant-meta { padding: 0 12px 10px; }
+  .tab-content { padding: 14px 12px; }
+}

@@ -1,3 +1,4 @@
+import { afterEach } from 'node:test';
 import { JSDOM } from 'jsdom';
 const dom = new JSDOM('<!doctype html><html><body></body></html>', {
   url: 'http://localhost:3002',
@@ -40,3 +41,6 @@ Object.defineProperty(dom.window.Range.prototype, 'getBoundingClientRect', {
 Object.defineProperty(dom.window.Range.prototype, 'getClientRects', {
   value: () => [],
 });
+
+// Each test starts at the same route; navigation history is part of UI state.
+afterEach(() => { window.history.replaceState(null, '', '/'); });

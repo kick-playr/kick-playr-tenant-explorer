@@ -1,5 +1,8 @@
 'use client';
 import { useEffect, useState } from 'react';
+import { ActionButton } from './ui';
+import { ArrowPathIcon, CheckBadgeIcon, CheckIcon } from '@heroicons/react/24/outline';
+import { ManagerInvitations } from './manager-invitations';
 import { TenantMongoUrl, type MongoUrlStatus } from './tenant-mongo-url';
 import {
   ProvisioningChecklist,
@@ -29,6 +32,7 @@ interface Guide {
   operatorSteps: string[];
   verification: { verifiedAt: string; checks: Record<string, string> } | null;
   emailConfigured: boolean;
+  verificationFresh?: boolean;
   environmentSnippet?: string;
   clerk: {
     issuer: string;
@@ -54,6 +58,24 @@ export function TenantProvisioning({
     [error, setError] = useState(''),
     [message, setMessage] = useState('');
   const path = tenantPath(environment, tenantId) + '/onboarding';
+  function invalidateEvidence(steps: ProvisioningStep[], changed: string[]) {
+    return steps.map((step) => changed.includes(step.id)
+      ? { ...step, completion: undefined }
+      : step.completion?.status === 'verified' && step.id !== 'claims'
+        ? { ...step, completion: { status: 'configured' as const, detail: 'Konfiguration vorhanden; Verbindung nach der Änderung erneut prüfen.' } }
+        : step);
+  }
+  async function refreshEvidence(minimumRevision: number) {
+    try {
+      const updated = (await request(path)) as Guide;
+      if (updated.onboardingRevision >= minimumRevision) {
+        setGuide(updated);
+        setSteps(updated.operatorSteps);
+      }
+    } catch {
+      setError('Gespeichert. Der aktuelle Setup-Status konnte nicht geladen werden; bitte neu laden.');
+    }
+  }
   useEffect(() => {
     let active = true;
     void request(path)
@@ -120,6 +142,7 @@ export function TenantProvisioning({
           ? {
               ...current,
               keySetup: result,
+              steps: invalidateEvidence(current.steps, ['keys', 'custody']),
               keys: result.local ?? current.keys,
               mongo: current.mongo
                 ? { ...current.mongo, revision: result.revision }
@@ -133,6 +156,7 @@ export function TenantProvisioning({
       setMessage(
         'Schlüssel stimmen in beiden APIs überein; Zuordnung verschlüsselt gespeichert. Die restliche Runtime-Einrichtung bleibt erforderlich.',
       );
+      await refreshEvidence(result.onboardingRevision ?? guide.onboardingRevision);
     } catch {
       setError(
         'Schlüssel konnten nicht zugeordnet werden. Drei gültige, unterschiedliche Schlüssel müssen in beiden APIs übereinstimmen. Berechtigungen und aktuellen Konfigurationsstand prüfen; bei Änderungen neu laden.',
@@ -143,38 +167,26 @@ export function TenantProvisioning({
   }
   return (
     <section className="settings-group" aria-labelledby="provisioning-title">
-      <h2 id="provisioning-title">Plattform-Vorbereitung</h2>
-      <p>
-        Vor der ersten Einladung: Clerk, Datenbank und Schlüssel manuell
-        bereitstellen. Abgehakte Schritte speichern Ihren Arbeitsstand; sie
-        ersetzen keine technische Prüfung.
-      </p>
+      <h2 id="provisioning-title">Tenant-Setup</h2>
+      <p>Einstellungen prüfen oder bearbeiten. Danach den ersten Vereinsadmin einladen.</p>
+      <p className="field-hint">Vorhanden = konfiguriert · Geprüft = serverseitig bestätigt · Manuelle Häkchen = Arbeitsstand</p>
       {error && <p role="alert">{error}</p>}
       {!guide ? (
         <p role="status">Wird geladen…</p>
       ) : (
         <>
-          <dl>
-            <dt>MongoDB-Referenz</dt>
-            <dd>
-              <code>
-                {guide.configuredReferences?.mongoUri ??
-                  guide.references.mongoUri}
-              </code>
-            </dd>
-            <dt>Schlüsselreferenz</dt>
-            <dd>
-              <code>
-                {guide.configuredReferences?.key ?? guide.references.key}
-              </code>
-            </dd>
-          </dl>
-          <p>
-            {guide.keySetup?.local?.strategy === 'LOCAL_KEYVAULT'
-              ? 'Alle Schlüssel und Zugangsdaten im lokalen Key Vault bereitstellen. Exakte Versionen zuordnen und beide APIs nach Änderungen neu starten. Diese Ansicht erzeugt oder importiert keine Schlüssel.'
-              : 'Schlüssel und andere Umgebungswerte direkt in serverseitige .env-/Deployment-Secrets installieren. Die MongoDB-URL kann hier verschlüsselt gespeichert werden.'}
-          </p>
-          <TenantMongoUrl
+          <ProvisioningChecklist
+            extraRows={<ManagerInvitations environment={environment} tenantId={tenantId} request={request} checklistRow disabled={busy} available={Boolean(guide.clerk)} />}
+            steps={guide.steps}
+            checked={steps}
+            disabled={busy}
+            onChange={setSteps}
+            renderCheck={(step) => ['clerk', 'mongodb', 'keys', 'custody', 'email'].includes(step.id) ? (
+              <ActionButton compact icon={ArrowPathIcon} label={`${step.title}: Prüfen`} disabled={busy}
+                title="Alle technischen Verbindungen prüfen" onClick={() => void action('verify')} />
+            ) : null}
+            renderEditor={(step) => <>
+              {step.id === 'mongodb' && <>          <TenantMongoUrl
             key={environment + '/' + tenantId}
             status={
               guide.mongo
@@ -193,6 +205,7 @@ export function TenantProvisioning({
                     ? {
                         ...current,
                         mongo: result,
+                        steps: invalidateEvidence(current.steps, ['mongodb']),
                         keySetup: current.keySetup
                           ? { ...current.keySetup, revision: result.revision }
                           : undefined,
@@ -203,20 +216,16 @@ export function TenantProvisioning({
                       }
                     : current,
                 );
+                await refreshEvidence(result.onboardingRevision ?? guide.onboardingRevision);
                 return result;
               } finally {
                 setBusy(false);
               }
             }}
           />
-          <ProvisioningChecklist
-            steps={guide.steps}
-            checked={steps}
-            disabled={busy}
-            onChange={setSteps}
-          />
-          {guide.clerk ? (
-            <section>
+</>}
+              {['clerk', 'claims'].includes(step.id) && <>          {guide.clerk ? (
+          <section>
               <h3>Clerk-Konfiguration</h3>
               <p>
                 Issuer: <code>{guide.clerk.issuer}</code>
@@ -254,6 +263,8 @@ export function TenantProvisioning({
               und Backend-Schlüssel zuerst konfigurieren.
             </p>
           )}
+</>}
+              {['keys', 'custody'].includes(step.id) && <>
           <section>
             <h3>Schlüsselzuordnung</h3>
             {(guide.keySetup?.local?.files ?? guide.keys.files).length ? (
@@ -321,6 +332,30 @@ export function TenantProvisioning({
               exportierbare Schlüssel bleiben im Provider.
             </p>
           </section>
+</>}
+              {['mongodb', 'keys', 'custody'].includes(step.id) && <details><summary>Technische Referenzen</summary>          <dl>
+            <dt>MongoDB-Referenz</dt>
+            <dd>
+              <code>
+                {guide.configuredReferences?.mongoUri ??
+                  guide.references.mongoUri}
+              </code>
+            </dd>
+            <dt>Schlüsselreferenz</dt>
+            <dd>
+              <code>
+                {guide.configuredReferences?.key ?? guide.references.key}
+              </code>
+            </dd>
+          </dl>
+          <p>
+            {guide.keySetup?.local?.strategy === 'LOCAL_KEYVAULT'
+              ? 'Alle Schlüssel und Zugangsdaten im lokalen Key Vault bereitstellen. Exakte Versionen zuordnen und beide APIs nach Änderungen neu starten. Diese Ansicht erzeugt oder importiert keine Schlüssel.'
+              : 'Schlüssel und andere Umgebungswerte direkt in serverseitige .env-/Deployment-Secrets installieren. Die MongoDB-URL kann hier verschlüsselt gespeichert werden.'}
+          </p>
+</details>}
+            </>}
+          />
           <p>
             Plattform-E-Mail:{' '}
             {guide.emailConfigured
@@ -329,25 +364,13 @@ export function TenantProvisioning({
           </p>
           <p role="status">
             {guide.verification
-              ? 'Serverseitig bestätigt: ' +
+              ? (guide.verificationFresh ? 'Serverseitig bestätigt: ' : 'Frühere Prüfung; vor der ersten Einladung erneut prüfen: ') +
                 Object.keys(guide.verification.checks).join(', ')
               : 'Noch nicht serverseitig bestätigt.'}
           </p>
           <div className="form-actions">
-            <button
-              className="button secondary"
-              disabled={busy}
-              onClick={() => void action('save')}
-            >
-              Fortschritt speichern
-            </button>
-            <button
-              className="button primary"
-              disabled={busy}
-              onClick={() => void action('verify')}
-            >
-              Verbindungen prüfen
-            </button>
+            <ActionButton icon={CheckIcon} label="Fortschritt speichern" disabled={busy} onClick={() => void action('save')} />
+            <ActionButton icon={CheckBadgeIcon} variant="primary" label="Verbindungen prüfen" disabled={busy} onClick={() => void action('verify')} />
           </div>
           <p role="status">{busy ? 'Wird verarbeitet…' : message}</p>
         </>

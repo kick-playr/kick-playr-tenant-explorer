@@ -32,17 +32,10 @@ test('checklist separates topic, description and concrete actions and keeps comp
         onChange={(value) => changes.push(value)}
       />,
     );
-    const row = screen
-      .getByRole('heading', { name: 'Clerk-Anwendung erstellen' })
-      .closest('li')!;
-    assert.ok(
-      within(row)
-        .getByRole('heading', { name: 'Clerk-Anwendung erstellen' })
-        .querySelector('strong'),
-    );
-    assert.ok(
-      within(row).getByText('Anmeldung für diesen Verein vorbereiten.'),
-    );
+    assert.ok(screen.getByRole('table', { name: 'Vorbereitungs-Checkliste' }));
+    assert.equal(screen.queryByText('Anmeldung für diesen Verein vorbereiten.'), null);
+    fireEvent.click(screen.getByRole('button', { name: 'Clerk-Anwendung erstellen: Bearbeiten' }));
+    const row = screen.getByText('Anmeldung für diesen Verein vorbereiten.').closest('tr')!;
     assert.ok(within(row).getByText('Anwendung im Clerk-Dashboard erstellen.'));
     assert.equal(within(row).queryByText('Legacy text'), null);
     const checkbox = screen.getByRole('checkbox', {
@@ -70,4 +63,26 @@ test('checklist separates topic, description and concrete actions and keeps comp
   } finally {
     cleanup();
   }
+});
+
+test('existing server-confirmed settings are checked and distinguished from operator acknowledgements', () => {
+  const changes: string[][] = [];
+  try {
+    render(<ProvisioningChecklist steps={[
+      { id: 'mongodb', title: 'MongoDB bereitstellen', instructions: 'Connect', completion: { status: 'configured', detail: 'Runtime-Zuordnung vorhanden; Verbindung noch nicht geprüft.' } },
+      { id: 'keys', title: 'Schlüssel installieren', instructions: 'Install', completion: { status: 'verified', detail: 'Beide APIs geprüft.' } },
+      { id: 'claims', title: 'Claims konfigurieren', instructions: 'Login' },
+    ]} checked={[]} disabled={false} onChange={v => changes.push(v)} />);
+    for (const name of ['MongoDB bereitstellen: bereits konfiguriert', 'Schlüssel installieren: serverseitig geprüft']) {
+      const checkbox = screen.getByRole('checkbox', {name}) as HTMLInputElement;
+      assert.equal(checkbox.checked, true);
+      assert.equal(checkbox.disabled, true);
+    }
+    assert.ok(screen.getByText('Vorhanden'));
+    assert.ok(screen.getByText('Geprüft'));
+    fireEvent.click(screen.getByRole('button', { name: 'Schlüssel installieren: Bearbeiten' }));
+    assert.ok(screen.getByText('Beide APIs geprüft.'));
+    fireEvent.click(screen.getByRole('checkbox', {name: 'Claims konfigurieren: manuell erledigt'}));
+    assert.deepEqual(changes, [['claims']]);
+  } finally { cleanup(); }
 });

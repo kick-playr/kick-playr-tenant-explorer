@@ -1,4 +1,5 @@
 'use client';
+import { navigateQuery, useQueryState, useNavigationGuard } from '../lib/navigation';
 import { confirmTenantSmtpSave } from '../lib/tenant-smtp-save';
 import { ClubTeams } from './club-teams';
 import { TenantStaticSecrets } from './tenant-static-secrets';
@@ -36,12 +37,10 @@ export function ClubExplorer({
   account?: ReactNode;
   request?: Transport;
 }) {
-  const [selected, setSelected] = useState(
-    clubs.find(
-      (c) =>
-        c.id === initialClub?.id && c.environment === initialClub?.environment,
-    ) ?? clubs[0]!,
-  );
+  const [clubId] = useQueryState<string>('club', initialClub?.id ?? clubs[0]!.id);
+  const [clubEnvironment] = useQueryState<string>('environment', initialClub?.environment ?? clubs[0]!.environment);
+  const selected = clubs.find((club) => club.id === clubId && club.environment === clubEnvironment) ?? clubs[0]!;
+  const setSelected = (club: ClubSummary) => navigateQuery({ view: 'club', club: club.id, environment: club.environment });
   const connectionDrafts = useRef(new Set<string>());
   function connectionDirty(id: string, dirty: boolean) {
     if (dirty) setSaved(false);
@@ -49,11 +48,10 @@ export function ClubExplorer({
     else connectionDrafts.current.delete(id);
     setDirty(connectionDrafts.current.size > 0);
   }
-  const [tab, setTab] = useState<
-    'settings' | 'teams' | 'integrations' | 'static-secrets'
-  >(initialSection ?? 'settings');
-  const [settingsSection, setSettingsSection] = useState('seasons');
-  const [integrationSection, setIntegrationSection] = useState('');
+  const [tab, setTab] = useQueryState<string>('section', initialSection ?? 'settings', ['settings', 'teams', 'integrations', ...(staticVault ? ['static-secrets'] : [])]);
+  const [settingsSection, setSettingsSection] = useQueryState<string>('settings', 'seasons');
+  const [integrationSection, setIntegrationSection] = useQueryState<string>('integration', '');
+  const [loadedScope, setLoadedScope] = useState('');
   const [settings, setSettings] = useState<ClubSettingsSnapshot | null>(null);
   const [connections, setConnections] = useState<Connection[] | null>(null);
   const [error, setError] = useState<unknown>(),
@@ -72,6 +70,7 @@ export function ClubExplorer({
     request(`${path}/${tab}`, { signal: abort.signal })
       .then((value) => {
         if (abort.signal.aborted) return;
+        setLoadedScope(path);
         if (tab === 'settings') setSettings(value as ClubSettingsSnapshot);
         else setConnections((value as { items: Connection[] }).items);
       })
@@ -124,6 +123,13 @@ export function ClubExplorer({
     setError(undefined);
     action();
   }
+  useNavigationGuard(busy, dirty, () => {
+    connectionDrafts.current.clear();
+    setDirty(false);
+    setSettings(null);
+    setConnections(null);
+    setRefresh((value) => value + 1);
+  });
   async function connect(c: Connection) {
     const popup = window.open('about:blank', '_blank');
     if (popup) popup.opener = null;
@@ -286,7 +292,7 @@ export function ClubExplorer({
                   />
                 )}
                 {tab === 'settings' &&
-                  (!settings ? (
+                  (!settings || loadedScope !== path ? (
                     error ? null : (
                       <p>Loading club settings…</p>
                     )
@@ -318,7 +324,7 @@ export function ClubExplorer({
                   ))}
                 {tab === 'integrations' && (
                   <>
-                    {!connections ? (
+                    {!connections || loadedScope !== path ? (
                       error ? null : (
                         <p>Loading integrations…</p>
                       )

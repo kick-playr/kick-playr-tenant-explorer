@@ -45,6 +45,7 @@ test('loads a real tenant editor and sends domain changes with the current revis
   fireEvent.click(
     await screen.findByRole('button', { name: /Open FC Winikon/ }),
   );
+  fireEvent.click(await screen.findByRole('tab', { name: 'Advanced' }));
   fireEvent.click(await screen.findByRole('tab', { name: 'Domains' }));
   fireEvent.change(screen.getByLabelText('Canonical hostname'), {
     target: { value: 'new.localhost:4311' },
@@ -67,6 +68,7 @@ test('keeps a failed edit and shows a useful conflict instead of claiming succes
   fireEvent.click(
     await screen.findByRole('button', { name: /Open FC Winikon/ }),
   );
+  fireEvent.click(await screen.findByRole('tab', { name: 'Advanced' }));
   fireEvent.click(await screen.findByRole('tab', { name: 'Domains' }));
   fireEvent.change(screen.getByLabelText('Canonical hostname'), {
     target: { value: 'new.localhost:4311' },
@@ -82,6 +84,8 @@ test('keeps a failed edit and shows a useful conflict instead of claiming succes
 test('tenant creation collects control-plane references and opens the created tenant', async () => {
   let submitted: Record<string, unknown> | undefined;
   const request: Transport = async (_path, options) => {
+    if (_path.endsWith('/onboarding')) return { steps: [], operatorSteps: [], onboardingRevision: 0, references: {}, keys: { files: [] }, clerk: null };
+    if (_path.endsWith('/invitations')) return [];
     if (options?.method === 'POST') {
       submitted = JSON.parse(String(options.body));
       return tenant;
@@ -107,7 +111,7 @@ test('tenant creation collects control-plane references and opens the created te
     mongoUri: 'local:mongo',
     key: 'local:key',
   });
-  await screen.findByRole('tab', { name: 'Domains' });
+  await screen.findByRole('tab', { name: 'Setup' });
 });
 
 test('prevents switching tenants while a save is in flight', async () => {
@@ -130,6 +134,7 @@ test('prevents switching tenants while a save is in flight', async () => {
   fireEvent.click(
     await screen.findByRole('button', { name: /Open FC Winikon/ }),
   );
+  fireEvent.click(await screen.findByRole('tab', { name: 'Advanced' }));
   fireEvent.click(await screen.findByRole('tab', { name: 'Domains' }));
   fireEvent.change(screen.getByLabelText('Canonical hostname'), {
     target: { value: 'new.localhost:4311' },
@@ -161,12 +166,14 @@ test('discarding edits to open creation resets the old form even if creation is 
     fireEvent.click(
       await screen.findByRole('button', { name: /Open FC Winikon/ }),
     );
-    fireEvent.click(await screen.findByRole('tab', { name: 'Domains' }));
+    fireEvent.click(await screen.findByRole('tab', { name: 'Advanced' }));
+  fireEvent.click(await screen.findByRole('tab', { name: 'Domains' }));
     fireEvent.change(screen.getByLabelText('Canonical hostname'), {
       target: { value: 'discard.localhost:4311' },
     });
     fireEvent.click(screen.getByRole('button', { name: 'Create tenant' }));
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Advanced' }));
     fireEvent.click(screen.getByRole('tab', { name: 'Domains' }));
     assert.equal(
       (screen.getByLabelText('Canonical hostname') as HTMLInputElement).value,
@@ -205,6 +212,7 @@ test('credential, integration and user forms call their real management routes',
   fireEvent.click(
     await screen.findByRole('button', { name: /Open FC Winikon/ }),
   );
+  fireEvent.click(await screen.findByRole('tab', { name: 'Advanced' }));
   fireEvent.click(await screen.findByRole('tab', { name: 'Credentials' }));
   fireEvent.click(screen.getByRole('button', { name: 'Add credential' }));
   fireEvent.change(screen.getByLabelText('Credential ID'), {
@@ -277,7 +285,8 @@ test('tenant administrator checkbox fills required permissions and preserves oth
   };
   render(<Explorer request={request} />);
   fireEvent.click(await screen.findByRole('button', { name: /FC Winikon/ }));
-  await screen.findByRole('tab', { name: 'Users' });
+  await screen.findByRole('tab', { name: 'Setup' });
+  fireEvent.click(screen.getByRole('tab', { name: 'Advanced' }));
   fireEvent.click(screen.getByRole('tab', { name: 'Users' }));
   fireEvent.click(screen.getByRole('button', { name: 'Add user' }));
   const permissions = screen.getByLabelText(
@@ -339,6 +348,7 @@ test('user list marks active tenant administrators and excludes partial or revok
   fireEvent.click(
     await screen.findByRole('button', { name: /Open FC Winikon/ }),
   );
+  fireEvent.click(await screen.findByRole('tab', { name: 'Advanced' }));
   fireEvent.click(await screen.findByRole('tab', { name: 'Users' }));
   assert.equal(screen.getAllByText('Tenant administrator').length, 1);
   assert.ok(
